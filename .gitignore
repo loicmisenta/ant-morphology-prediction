@@ -12,3 +12,19 @@ results/
 **/.ipynb_checkpoints/
 __pycache__/
 *.py[cod]
+
+# Scale extraction: keep the CSVs, ignore check pictures and caches
+scale_extraction/bar_check/
+scale_extraction/ablation/bar_check/
+scale_extraction/ablation/bar_check_verify/
+scale_extraction/ablation/ocr_cache.pkl
+
+# Colab leftovers
+*.zip
+dossier_images/
+
+# Virtual environments and OS files
+.venv/
+venv/
+.DS_Store
+Thumbs.db
