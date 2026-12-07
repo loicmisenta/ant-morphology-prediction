@@ -28,3 +28,5 @@ dossier_images/
 venv/
 .DS_Store
 Thumbs.db
+
+*_executed.ipynb
