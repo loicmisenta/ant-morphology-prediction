@@ -164,6 +164,15 @@ def process_specimen(
         "mask_path": record["mask_path"],
     }
 
+    # Preserve scale quality metadata for fold-wise cleaning.
+    for column in (
+        "scale_comments",
+        "scale_relative_error",
+        "scale_disagreement",
+        "scale_uncertain",
+    ):
+        result[column] = record.get(column, np.nan)
+
     errors = []
 
     for target in TARGETS:

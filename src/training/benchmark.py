@@ -4,6 +4,7 @@ Common benchmark for tabular and visual regression models.
 
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 from sklearn.metrics import (
     mean_absolute_error,
@@ -148,6 +149,158 @@ def compute_metrics(y_true, y_pred):
 
 
 # ============================================================
+# Shared training data cleaning
+# ============================================================
+
+UNCERTAIN_SCALE_PATTERN = r"assum|please check|\bweak\b"
+
+
+def clean_training_rows(
+    train_df,
+    max_ratio=3.0,
+    scale_threshold=0.10,
+    target_column="WL",
+    length_column="thorax_projected_length_mm",
+):
+
+    required = [
+        "scale_comments",
+        "scale_relative_error",
+        target_column,
+        length_column,
+    ]
+
+    missing = [
+        col for col in required
+        if col not in train_df.columns
+    ]
+
+    if missing:
+        raise ValueError(f"Missing cleaning columns: {missing}")
+
+    uncertain = (
+        train_df["scale_comments"]
+        .astype("string")
+        .str.contains(
+            UNCERTAIN_SCALE_PATTERN,
+            case=False,
+            na=False,
+        )
+        .to_numpy(dtype=bool)
+    )
+
+    disagree = (
+        pd.to_numeric(
+            train_df["scale_relative_error"],
+            errors="coerce",
+        )
+        .gt(scale_threshold)
+        .to_numpy(dtype=bool)
+    )
+
+    lengths = train_df[length_column].to_numpy(dtype=float)
+    targets = train_df[target_column].to_numpy(dtype=float)
+
+    if not (
+        np.isfinite(lengths).all()
+        and np.isfinite(targets).all()
+        and (lengths > 0).all()
+        and (targets > 0).all()
+    ):
+        raise ValueError("Log-log cleaning requires positive values.")
+
+    x = np.log(lengths)
+    y = np.log(targets)
+
+    # Fit the log-log trend on the training fold only.
+    reference = ~uncertain
+
+    if reference.sum() < 2 or np.ptp(x[reference]) == 0:
+        raise ValueError("Insufficient data for log-log cleaning.")
+
+    a, b = np.polyfit(
+        x[reference],
+        y[reference],
+        1,
+    )
+
+    outlier = (
+        np.abs(y - (a * x + b))
+        > np.log(max_ratio)
+    )
+
+    return ~(uncertain | disagree | outlier)
+
+
+# ============================================================
+# Apply training protocol to a split
+# ============================================================
+
+def apply_training_protocol(
+    df,
+    split,
+    cleaning=None,
+    target="WL",
+    id_column="specimen_id",
+    validation_fraction=0.15,
+    random_state=42,
+):
+
+    # Preserve the previous benchmark behavior when unspecified.
+    if cleaning is None:
+        return split
+
+    if cleaning not in ("raw", "clean"):
+        raise ValueError(f"Unknown cleaning mode: {cleaning}")
+
+    if cleaning == "clean" and target.upper() != "WL":
+        raise ValueError(
+            "The current cleaning protocol is defined for WL only."
+        )
+
+    result = dict(split)
+
+    train_idx = np.asarray(
+        split["train_idx"],
+        dtype=int,
+    )
+
+    # Match historical specimen ordering.
+    ids = df.iloc[train_idx][id_column].astype(str).to_numpy()
+
+    train_idx = train_idx[np.argsort(ids)]
+
+    if cleaning == "clean":
+
+        keep = clean_training_rows(
+            df.iloc[train_idx]
+        )
+
+        train_idx = train_idx[keep]
+
+    if len(train_idx) < 2:
+        raise ValueError("Insufficient training samples.")
+
+    # Match the shared CNN protocol:
+    # cleaning first, inner validation split second.
+    inner_train_idx, inner_val_idx = train_test_split(
+        train_idx,
+        test_size=validation_fraction,
+        random_state=random_state,
+        shuffle=True,
+    )
+
+    result["train_idx"] = train_idx
+    result["inner_train_idx"] = inner_train_idx
+    result["inner_val_idx"] = inner_val_idx
+
+    # Outer validation and test indices remain unchanged.
+
+    return result
+
+
+
+# ============================================================
 # Fit any model
 # ============================================================
 
@@ -210,8 +363,10 @@ def cross_validate(
     random_state=SEED,
     same_training_rows=False,
     verbose=True,
+    cleaning=None,
+    target="WL",
 ):
-
+    
     params = dict(params or {})
 
     y = np.asarray(
@@ -239,6 +394,16 @@ def cross_validate(
     ):
 
         fold = split["fold"]
+
+        split = apply_training_protocol(
+            df,
+            split,
+            cleaning=cleaning,
+            target=target,
+            id_column=id_column,
+            validation_fraction=validation_fraction,
+            random_state=random_state,
+        )
 
         val_idx = split["val_idx"]
 
@@ -428,6 +593,8 @@ def search_hyperparameters(
     random_state=SEED,
     same_training_rows=False,
     verbose=True,
+    cleaning=None,
+    target="WL",
 ):
 
     configurations = generate_configurations(
@@ -468,6 +635,8 @@ def search_hyperparameters(
             random_state=random_state,
             same_training_rows=same_training_rows,
             verbose=False,
+            cleaning=cleaning,
+            target=target,
         )
 
         summary = summarize_cv(scores)
@@ -522,6 +691,8 @@ def evaluate_test(
     validation_fraction=0.15,
     random_state=SEED,
     same_training_rows=False,
+    cleaning=None,
+    target="WL",
 ):
 
     y = np.asarray(
@@ -540,6 +711,16 @@ def evaluate_test(
     split = get_final_split(
         df,
         master_splits,
+        id_column=id_column,
+        validation_fraction=validation_fraction,
+        random_state=random_state,
+    )
+    
+    split = apply_training_protocol(
+        df,
+        split,
+        cleaning=cleaning,
+        target=target,
         id_column=id_column,
         validation_fraction=validation_fraction,
         random_state=random_state,
