@@ -1,0 +1,620 @@
+"""
+Common benchmark for tabular and visual regression models.
+"""
+
+import numpy as np
+import pandas as pd
+
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score,
+)
+
+from sklearn.model_selection import (
+    ParameterGrid,
+    ParameterSampler,
+)
+
+from .registry import (
+    create_model,
+    get_default_params,
+    get_param_grid,
+    requires_inner_validation,
+)
+
+from .splits import (
+    attach_splits,
+    iter_cv_splits,
+    get_final_split,
+)
+
+
+SEED = 42
+
+
+# ============================================================
+# Input indexing
+# ============================================================
+
+def subset_inputs(X, indices):
+
+    # CNN and ResNet inputs: (visual, numerical)
+    if isinstance(X, tuple):
+
+        return tuple(
+            subset_inputs(array, indices)
+            for array in X
+        )
+
+    # Pandas DataFrames
+    if hasattr(X, "iloc"):
+        return X.iloc[indices]
+
+    return X[indices]
+
+
+def input_length(X):
+
+    if isinstance(X, tuple):
+
+        lengths = [
+            input_length(array)
+            for array in X
+        ]
+
+        if not lengths or len(set(lengths)) != 1:
+            raise ValueError("Inconsistent input lengths.")
+
+        return lengths[0]
+
+    return len(X)
+
+
+def validate_inputs(X, y, df):
+
+    if not (
+        input_length(X) == len(y) == len(df)
+    ):
+        raise ValueError("Input dimensions do not match.")
+
+    if not np.isfinite(y).all():
+        raise ValueError("Invalid target values.")
+
+
+# ============================================================
+# Common evaluation metrics
+# ============================================================
+
+def compute_metrics(y_true, y_pred):
+
+    y_true = np.asarray(
+        y_true,
+        dtype=float,
+    ).reshape(-1)
+
+    y_pred = np.asarray(
+        y_pred,
+        dtype=float,
+    ).reshape(-1)
+
+    if len(y_true) != len(y_pred) or len(y_true) == 0:
+        raise ValueError("Invalid prediction dimensions.")
+
+    if not (
+        np.isfinite(y_true).all()
+        and np.isfinite(y_pred).all()
+    ):
+        raise ValueError("Non-finite values.")
+
+    errors = y_pred - y_true
+
+    nonzero = y_true != 0
+
+    relative_errors = (
+        np.abs(errors[nonzero])
+        / np.abs(y_true[nonzero])
+    )
+
+    return {
+        "MAE": float(
+            mean_absolute_error(y_true, y_pred)
+        ),
+
+        "RMSE": float(
+            np.sqrt(
+                mean_squared_error(y_true, y_pred)
+            )
+        ),
+
+        "R2": float(
+            r2_score(y_true, y_pred)
+        ) if len(y_true) > 1 else np.nan,
+
+        "MedianAE": float(
+            np.median(np.abs(errors))
+        ),
+
+        "MedianRE": float(
+            100 * np.median(relative_errors)
+        ) if nonzero.any() else np.nan,
+
+        "Bias": float(
+            np.mean(errors)
+        ),
+
+        "N": len(y_true),
+    }
+
+
+# ============================================================
+# Fit any model
+# ============================================================
+
+def fit_model(
+    model_name,
+    model,
+    X,
+    y,
+    split,
+    same_training_rows=False,
+):
+
+    if requires_inner_validation(model_name):
+
+        train_idx = split["inner_train_idx"]
+        val_idx = split["inner_val_idx"]
+
+        if len(train_idx) == 0 or len(val_idx) == 0:
+            raise ValueError("Empty neural training split.")
+
+        model.fit(
+            subset_inputs(X, train_idx),
+            y[train_idx],
+            X_val=subset_inputs(X, val_idx),
+            y_val=y[val_idx],
+        )
+
+    else:
+
+        train_idx = (
+            split["inner_train_idx"]
+            if same_training_rows
+            else split["train_idx"]
+        )
+
+        if len(train_idx) == 0:
+            raise ValueError("Empty training split.")
+
+        model.fit(
+            subset_inputs(X, train_idx),
+            y[train_idx],
+        )
+
+    return model
+
+
+# ============================================================
+# Cross-validation
+# ============================================================
+
+def cross_validate(
+    model_name,
+    X,
+    y,
+    df,
+    master_splits,
+    params=None,
+    id_column="specimen_id",
+    validation_fraction=0.15,
+    random_state=SEED,
+    same_training_rows=False,
+    verbose=True,
+):
+
+    params = dict(params or {})
+
+    y = np.asarray(
+        y,
+        dtype=np.float32,
+    ).reshape(-1)
+
+    validate_inputs(X, y, df)
+
+    df = attach_splits(
+        df,
+        master_splits,
+        id_column=id_column,
+    )
+
+    fold_results = []
+    predictions = []
+
+    for split in iter_cv_splits(
+        df,
+        master_splits,
+        id_column=id_column,
+        validation_fraction=validation_fraction,
+        random_state=random_state,
+    ):
+
+        fold = split["fold"]
+
+        val_idx = split["val_idx"]
+
+        if len(val_idx) == 0:
+            raise ValueError(
+                f"Empty validation fold: {fold}"
+            )
+
+        # New independent model for every fold
+        model = create_model(
+            model_name,
+            **params,
+        )
+
+        model = fit_model(
+            model_name,
+            model,
+            X,
+            y,
+            split,
+            same_training_rows=same_training_rows,
+        )
+
+        y_pred = model.predict(
+            subset_inputs(X, val_idx)
+        )
+
+        y_pred = np.asarray(y_pred).reshape(-1)
+
+        metrics = compute_metrics(
+            y[val_idx],
+            y_pred,
+        )
+
+        metrics.update({
+            "model": model_name,
+            "fold": fold,
+        })
+
+        fold_results.append(metrics)
+
+        predictions.append(
+            pd.DataFrame({
+                id_column: df.iloc[val_idx][
+                    id_column
+                ].to_numpy(),
+
+                "model": model_name,
+                "fold": fold,
+                "y_true": y[val_idx],
+                "y_pred": y_pred,
+                "error": y_pred - y[val_idx],
+                "abs_error": np.abs(
+                    y_pred - y[val_idx]
+                ),
+            })
+        )
+
+        if verbose:
+
+            print(
+                f"{model_name} | "
+                f"Fold {fold + 1} | "
+                f"MAE = {metrics['MAE']:.4f} mm"
+            )
+
+        del model
+
+    df_scores = pd.DataFrame(fold_results)
+
+    df_predictions = pd.concat(
+        predictions,
+        ignore_index=True,
+    )
+
+    return df_scores, df_predictions
+
+
+# ============================================================
+# Summarize cross-validation
+# ============================================================
+
+def summarize_cv(df_scores):
+
+    metrics = [
+        "MAE",
+        "RMSE",
+        "R2",
+        "MedianAE",
+        "MedianRE",
+        "Bias",
+    ]
+
+    summary = {}
+
+    for metric in metrics:
+
+        summary[f"{metric}_mean"] = float(
+            df_scores[metric].mean()
+        )
+
+        summary[f"{metric}_std"] = float(
+            df_scores[metric].std(ddof=1)
+        )
+
+    summary["N"] = int(df_scores["N"].sum())
+
+    summary["n_folds"] = len(df_scores)
+
+    return summary
+
+
+# ============================================================
+# Generate hyperparameter configurations
+# ============================================================
+
+def generate_configurations(
+    model_name,
+    search="random",
+    n_iter=20,
+    random_state=SEED,
+    include_default=True,
+):
+
+    defaults = get_default_params(model_name)
+    grid = get_param_grid(model_name)
+
+    configurations = []
+
+    if include_default:
+        configurations.append(defaults.copy())
+
+    if not grid:
+
+        return configurations or [defaults.copy()]
+
+    if search == "grid":
+
+        candidates = ParameterGrid(grid)
+
+    elif search == "random":
+
+        if n_iter < 1:
+            raise ValueError("n_iter must be positive.")
+
+        total = len(ParameterGrid(grid))
+
+        candidates = ParameterSampler(
+            grid,
+            n_iter=min(n_iter, total),
+            random_state=random_state,
+        )
+
+    else:
+
+        raise ValueError(
+            f"Unknown search method: {search}"
+        )
+
+    for candidate in candidates:
+
+        configuration = defaults.copy()
+
+        configuration.update(candidate)
+
+        if configuration not in configurations:
+
+            configurations.append(configuration)
+
+    return configurations
+
+
+# ============================================================
+# Hyperparameter optimization
+# ============================================================
+
+def search_hyperparameters(
+    model_name,
+    X,
+    y,
+    df,
+    master_splits,
+    search="random",
+    n_iter=20,
+    id_column="specimen_id",
+    validation_fraction=0.15,
+    random_state=SEED,
+    same_training_rows=False,
+    verbose=True,
+):
+
+    configurations = generate_configurations(
+        model_name,
+        search=search,
+        n_iter=n_iter,
+        random_state=random_state,
+    )
+
+    results = []
+
+    best_mae = float("inf")
+
+    best_params = None
+    best_predictions = None
+
+    for index, params in enumerate(configurations):
+
+        if verbose:
+
+            print(
+                f"\n{model_name} | "
+                f"Configuration {index + 1}/"
+                f"{len(configurations)}"
+            )
+
+            print(params)
+
+        scores, predictions = cross_validate(
+            model_name=model_name,
+            X=X,
+            y=y,
+            df=df,
+            master_splits=master_splits,
+            params=params,
+            id_column=id_column,
+            validation_fraction=validation_fraction,
+            random_state=random_state,
+            same_training_rows=same_training_rows,
+            verbose=False,
+        )
+
+        summary = summarize_cv(scores)
+
+        summary["model"] = model_name
+        summary["params"] = params
+        summary["configuration"] = index
+
+        results.append(summary)
+
+        if verbose:
+
+            print(
+                f"CV MAE = "
+                f"{summary['MAE_mean']:.4f} "
+                f"± {summary['MAE_std']:.4f} mm"
+            )
+
+        if summary["MAE_mean"] < best_mae:
+
+            best_mae = summary["MAE_mean"]
+
+            best_params = params.copy()
+
+            best_predictions = predictions.copy()
+
+    df_results = pd.DataFrame(results)
+
+    df_results = df_results.sort_values(
+        "MAE_mean"
+    ).reset_index(drop=True)
+
+    return (
+        df_results,
+        best_params,
+        best_predictions,
+    )
+
+
+# ============================================================
+# Final test evaluation
+# ============================================================
+
+def evaluate_test(
+    model_name,
+    X,
+    y,
+    df,
+    master_splits,
+    params=None,
+    id_column="specimen_id",
+    validation_fraction=0.15,
+    random_state=SEED,
+    same_training_rows=False,
+):
+
+    y = np.asarray(
+        y,
+        dtype=np.float32,
+    ).reshape(-1)
+
+    validate_inputs(X, y, df)
+
+    df = attach_splits(
+        df,
+        master_splits,
+        id_column=id_column,
+    )
+
+    split = get_final_split(
+        df,
+        master_splits,
+        id_column=id_column,
+        validation_fraction=validation_fraction,
+        random_state=random_state,
+    )
+
+    test_idx = split["test_idx"]
+
+    if len(test_idx) == 0:
+        raise ValueError("Empty test set.")
+
+    model = create_model(
+        model_name,
+        **(params or {}),
+    )
+
+    model = fit_model(
+        model_name,
+        model,
+        X,
+        y,
+        split,
+        same_training_rows=same_training_rows,
+    )
+
+    y_pred = model.predict(
+        subset_inputs(X, test_idx)
+    )
+
+    y_pred = np.asarray(y_pred).reshape(-1)
+
+    metrics = compute_metrics(
+        y[test_idx],
+        y_pred,
+    )
+
+    metrics["model"] = model_name
+
+    predictions = pd.DataFrame({
+
+        id_column: df.iloc[test_idx][
+            id_column
+        ].to_numpy(),
+
+        "model": model_name,
+        "split": "test",
+        "y_true": y[test_idx],
+        "y_pred": y_pred,
+        "error": y_pred - y[test_idx],
+        "abs_error": np.abs(
+            y_pred - y[test_idx]
+        ),
+    })
+
+    return model, metrics, predictions
+
+
+# ============================================================
+# Find common specimens across experiments
+# ============================================================
+
+def get_common_ids(
+    *dataframes,
+    id_column="specimen_id",
+):
+
+    if not dataframes:
+        raise ValueError("Provide at least one DataFrame.")
+
+    id_sets = [
+
+        set(df[id_column].astype(str))
+
+        for df in dataframes
+    ]
+
+    return sorted(
+        set.intersection(*id_sets)
+    )
