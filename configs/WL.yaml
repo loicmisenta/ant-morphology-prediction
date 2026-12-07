@@ -1,0 +1,115 @@
+target: WL
+wandb_project: ant-morphology-prediction
+experiments:
+- name: Median__MAJOR_AXIS__raw
+  model: Median
+  features: MAJOR_AXIS
+  cleaning: raw
+- name: Median__MAJOR_AXIS__clean
+  model: Median
+  features: MAJOR_AXIS
+  cleaning: clean
+- name: MajorAxis__MAJOR_AXIS__raw
+  model: MajorAxis
+  features: MAJOR_AXIS
+  cleaning: raw
+- name: Feret__FERET__raw
+  model: Feret
+  features: FERET
+  cleaning: raw
+- name: RidgeLogLog__LF__raw
+  model: Ridge
+  features: LF
+  cleaning: raw
+  params:
+    log_log: true
+    alpha: 1.0
+- name: RidgeLogLog__LF__clean
+  model: Ridge
+  features: LF
+  cleaning: clean
+  params:
+    log_log: true
+    alpha: 1.0
+- name: RidgeLogLog__SIZES__raw
+  model: Ridge
+  features: SIZES
+  cleaning: raw
+  params:
+    log_log: true
+    alpha: 1.0
+- name: RidgeLogLog__SIZES__clean
+  model: Ridge
+  features: SIZES
+  cleaning: clean
+  params:
+    log_log: true
+    alpha: 1.0
+- name: SVR__L__raw
+  model: SVR
+  features: L
+  cleaning: raw
+- name: SVR__L__clean
+  model: SVR
+  features: L
+  cleaning: clean
+- name: ExtraTrees__LF__raw
+  model: ExtraTrees
+  features: LF
+  cleaning: raw
+- name: ExtraTrees__LF__clean
+  model: ExtraTrees
+  features: LF
+  cleaning: clean
+- name: MLP__SIZES__raw
+  model: MLP
+  features: SIZES
+  cleaning: raw
+- name: MLP__SIZES__clean
+  model: MLP
+  features: SIZES
+  cleaning: clean
+- name: MaskCNN__SIZES__raw
+  model: MaskCNN
+  features: SIZES
+  cleaning: raw
+- name: MaskCNN__SIZES__clean
+  model: MaskCNN
+  features: SIZES
+  cleaning: clean
+- name: MaskCNN__LF__raw
+  model: MaskCNN
+  features: LF
+  cleaning: raw
+- name: MaskCNN__LF__clean
+  model: MaskCNN
+  features: LF
+  cleaning: clean
+- name: TabPFN__EFD_LF__raw
+  model: TabPFN
+  features: EFD_LF
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__EFD_LF__clean
+  model: TabPFN
+  features: EFD_LF
+  cleaning: clean
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__EFD_SIZES__raw
+  model: TabPFN
+  features: EFD_SIZES
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__EFD_SIZES__clean
+  model: TabPFN
+  features: EFD_SIZES
+  cleaning: clean
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
