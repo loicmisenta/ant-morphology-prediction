@@ -5,6 +5,7 @@ Common benchmark for tabular and visual regression models.
 import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
+from time import perf_counter
 
 from sklearn.metrics import (
     mean_absolute_error,
@@ -365,6 +366,7 @@ def cross_validate(
     verbose=True,
     cleaning=None,
     target="WL",
+    wandb_run=None,
 ):
     
     params = dict(params or {})
@@ -412,6 +414,8 @@ def cross_validate(
                 f"Empty validation fold: {fold}"
             )
 
+        start_time = perf_counter()
+
         # New independent model for every fold
         model = create_model(
             model_name,
@@ -444,6 +448,32 @@ def cross_validate(
         })
 
         fold_results.append(metrics)
+
+        if wandb_run is not None:
+
+            uses_inner_split = (
+                requires_inner_validation(model_name)
+                or same_training_rows
+            )
+
+            fit_idx = (
+                split["inner_train_idx"]
+                if uses_inner_split
+                else split["train_idx"]
+            )
+
+            wandb_run.log({
+                "fold": int(fold) + 1,
+                "cv/MAE": metrics["MAE"],
+                "cv/RMSE": metrics["RMSE"],
+                "cv/R2": metrics["R2"],
+                "cv/MedianAE": metrics["MedianAE"],
+                "cv/MedianRE": metrics["MedianRE"],
+                "cv/Bias": metrics["Bias"],
+                "cv/n_train": len(fit_idx),
+                "cv/n_validation": len(val_idx),
+                "cv/duration_seconds": perf_counter() - start_time,
+            })
 
         predictions.append(
             pd.DataFrame({
@@ -478,6 +508,14 @@ def cross_validate(
         predictions,
         ignore_index=True,
     )
+
+    if wandb_run is not None:
+
+        summary = summarize_cv(df_scores)
+
+        for key, value in summary.items():
+
+            wandb_run.summary[f"cv/{key}"] = value
 
     return df_scores, df_predictions
 
