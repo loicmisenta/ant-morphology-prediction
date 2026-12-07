@@ -572,6 +572,7 @@ class MaskCNN(RegressorMixin, BaseEstimator):
             self.history_.append({
                 "epoch": epoch,
                 "train_loss": train_metrics["loss"],
+                "val_loss": val_metrics["loss"],
                 "train_mae": train_metrics["mae"],
                 "val_mae": val_mae,
                 "val_rmse": val_metrics["rmse"],

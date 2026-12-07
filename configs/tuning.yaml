@@ -1,0 +1,59 @@
+seed: 42
+finalists:
+  WL:
+    - TabPFN__EFD_SIZES__raw
+    - TabPFN__EFD_LF__raw
+    - SVR__L__raw
+    - MaskCNN__SIZES__raw
+    - ExtraTrees__LF__raw
+  HL:
+    - TabPFN__EFD_LF__raw
+    - TabPFN__LF__raw
+    - SVR__LF__raw
+    - MaskCNN__LF__raw
+    - ResNet18__LF__raw
+  EL:
+    - TabPFN__EFD_LF__raw
+    - ResNet18__LF__raw
+    - SVR__LF__raw
+    - MaskCNN__SIZES__raw
+  TL:
+    - TabPFN__LF__raw
+    - TabPFN__SIZES__raw
+    - SVR__L__raw
+    - MaskCNN__SIZES__raw
+    - ExtraTrees__LF__raw
+spaces:
+  TabPFN:
+    trials: 9
+    grid:
+      n_estimators: [2, 4, 8]
+      softmax_temperature: [0.6, 0.9, 1.2]
+  SVR:
+    trials: 12
+    grid:
+      C: [1.0, 3.0, 10.0, 30.0, 100.0]
+      gamma: [scale, 0.01, 0.1, 1.0]
+      epsilon: [0.01, 0.025, 0.05, 0.1]
+  ExtraTrees:
+    trials: 12
+    grid:
+      n_estimators: [200, 300, 500]
+      max_depth: [5, 10, 20, null]
+      min_samples_leaf: [1, 3, 5, 8]
+      max_features: [0.7, 1.0]
+  MaskCNN:
+    trials: 12
+    grid:
+      channels: [[8, 16, 32], [16, 32, 64], [32, 64, 128]]
+      learning_rate: [0.0003, 0.001, 0.003]
+      dropout: [0.0, 0.2]
+      batch_size: [16, 32, 64]
+      max_epochs: [30, 60]
+  ResNet18:
+    trials: 12
+    grid:
+      learning_rate: [0.0003, 0.001]
+      backbone_lr: [0.00001, 0.00003, 0.0001]
+      batch_size: [16, 32]
+      dropout: [0.0, 0.2]

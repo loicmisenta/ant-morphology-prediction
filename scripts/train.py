@@ -39,6 +39,7 @@ def arguments():
     parser.add_argument("--only", nargs="+", help="Run named experiments; keep the common cohort defined by the full config.")
     parser.add_argument("--wandb-mode", choices=["online", "offline", "disabled"], default=os.getenv("WANDB_MODE", "online"))
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
+    parser.add_argument("--expected-cohort", type=Path, help="Require exact reference specimen IDs and folds before training.")
     return parser.parse_args()
 
 
@@ -170,6 +171,12 @@ def main():
     if target == "WL" and len(common) != len(dev):
         raise ValueError("WL must retain the full 2804-specimen development cohort.")
     full_common_n = len(common)
+    if args.expected_cohort is not None:
+        reference = pd.read_csv(args.expected_cohort, dtype={ID: str})[[ID, "fold"]]
+        pd.testing.assert_frame_equal(
+            common[[ID, "fold"]].sort_values(ID).reset_index(drop=True),
+            reference.sort_values(ID).reset_index(drop=True), check_dtype=False,
+        )
     if args.smoke:
         common = pd.concat([
             group.sample(min(args.smoke_n, len(group)), random_state=SEED + int(fold))
@@ -221,7 +228,9 @@ def main():
         run_config = {"target": target, "experiment": name, "model": exp["model"], "features": exp["features"],
                       "feature_columns": cols, "cleaning": cleaning, "params": params, "seed": SEED, "device": device,
                       "smoke": args.smoke, "n_common": len(common), "git_commit": commit, "campaign": run_dir.name,
-                      "same_training_rows": False, "validation_fraction": 0.15}
+                      "same_training_rows": False, "validation_fraction": 0.15,
+                      "job_type": "smoke" if args.smoke else cfg.get("job_type", "benchmark"),
+                      "base_experiment": exp.get("base_experiment", name), "trial": exp.get("trial")}
         save_json(folder / "config.json", run_config)
         print(f"\n{name}", flush=True)
         run = None
@@ -231,13 +240,14 @@ def main():
             if args.wandb_mode != "disabled":
                 import wandb
                 run = wandb.init(project=cfg.get("wandb_project", "ant-morphology-prediction"),
-                                 group=f"{target}-{'smoke' if args.smoke else 'full'}-{run_dir.name}",
-                                 name=f"{target}__{name}", job_type="smoke" if args.smoke else "benchmark",
+                                 group=(f"{target}-smoke-{run_dir.name}" if args.smoke else
+                                        cfg.get("wandb_group", f"{target}-full-{run_dir.name}")),
+                                 name=f"{target}__{name}", job_type=run_config["job_type"],
                                  config=run_config, mode=args.wandb_mode, dir=str(folder))
                 run.define_metric("fold")
                 run.define_metric("cv/*", step_metric="fold")
             X, y = load_model_inputs(selected, target, cols, visual_col)
-            kwargs = {"wandb_run": run} if run is not None else {}
+            kwargs = {"wandb_run": run, "history_dir": folder}
             scores, preds = cross_validate(model_name=exp["model"], X=X, y=y, df=selected, master_splits=splits,
                                            params=params, random_state=SEED, validation_fraction=0.15,
                                            same_training_rows=False, verbose=True, cleaning=cleaning, target=target, **kwargs)

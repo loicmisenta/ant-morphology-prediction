@@ -329,6 +329,7 @@ class MLP(RegressorMixin, BaseEstimator):
             self.model_.train()
 
             train_loss = 0.0
+            train_abs_error = 0.0
             n_samples = 0
 
             for features, targets in train_loader:
@@ -346,6 +347,7 @@ class MLP(RegressorMixin, BaseEstimator):
                 optimizer.step()
 
                 train_loss += loss.item() * len(targets)
+                train_abs_error += (predictions.detach() - targets).abs().sum().item() * self.target_std_
                 n_samples += len(targets)
 
             train_loss /= n_samples
@@ -355,11 +357,14 @@ class MLP(RegressorMixin, BaseEstimator):
 
             with torch.no_grad():
 
-                val_predictions = (
-                    self.model_(X_val_tensor)
-                    .cpu()
-                    .numpy()
-                )
+                val_output = self.model_(X_val_tensor)
+                val_targets = torch.as_tensor(
+                    (y_val - self.target_mean_) / self.target_std_,
+                    dtype=val_output.dtype,
+                    device=self.device_,
+                ).reshape_as(val_output)
+                val_loss = criterion(val_output, val_targets).item()
+                val_predictions = val_output.cpu().numpy()
 
             # Return to original physical units
             val_predictions = (
@@ -385,6 +390,8 @@ class MLP(RegressorMixin, BaseEstimator):
             self.history_.append({
                 "epoch": epoch,
                 "train_loss": train_loss,
+                "train_mae": train_abs_error / n_samples,
+                "val_loss": val_loss,
                 "val_mae": val_mae,
                 "val_rmse": val_rmse,
             })

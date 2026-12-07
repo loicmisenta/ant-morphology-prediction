@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from time import perf_counter
+from pathlib import Path
 
 from sklearn.metrics import (
     mean_absolute_error,
@@ -367,6 +368,7 @@ def cross_validate(
     cleaning=None,
     target="WL",
     wandb_run=None,
+    history_dir=None,
 ):
     
     params = dict(params or {})
@@ -447,6 +449,50 @@ def cross_validate(
             "fold": fold,
         })
 
+        # Keep training diagnostics separate from the untouched test set.
+        metrics["duration_seconds"] = perf_counter() - start_time
+        if history_dir is not None or wandb_run is not None:
+            fit_idx = (
+                split["inner_train_idx"]
+                if requires_inner_validation(model_name) or same_training_rows
+                else split["train_idx"]
+            )
+            # Bounded query batches for in-sample diagnostics (especially TabPFN).
+            train_pred = np.concatenate([
+                np.asarray(model.predict(subset_inputs(X, fit_idx[i:i + 512]))).reshape(-1)
+                for i in range(0, len(fit_idx), 512)
+            ])
+            train_metrics = compute_metrics(y[fit_idx], train_pred)
+            metrics.update({
+                "Train_MAE": train_metrics["MAE"],
+                "Train_RMSE": train_metrics["RMSE"],
+                "N_train": len(fit_idx),
+            })
+            history = getattr(model, "history_", None)
+            if history:
+                history_df = pd.DataFrame(history)
+                history_df.insert(0, "fold", int(fold))
+                metrics["best_epoch"] = int(model.best_epoch_)
+                metrics["epochs_ran"] = len(history_df)
+                if history_dir is not None:
+                    history_path = Path(history_dir) / "history"
+                    history_path.mkdir(parents=True, exist_ok=True)
+                    history_df.to_csv(history_path / f"fold_{int(fold) + 1}.csv", index=False)
+                if wandb_run is not None:
+                    prefix = f"learning/fold_{int(fold) + 1}"
+                    step = f"{prefix}/epoch"
+                    wandb_run.define_metric(step)
+                    numeric = [key for key in history_df.select_dtypes(include="number").columns
+                               if key not in ("fold", "epoch")]
+                    for key in numeric:
+                        wandb_run.define_metric(f"{prefix}/{key}", step_metric=step)
+                    for row in history_df.to_dict("records"):
+                        payload = {step: int(row["epoch"])}
+                        payload.update({f"{prefix}/{key}": float(row[key]) for key in numeric})
+                        wandb_run.log(payload)
+                    wandb_run.summary[f"{prefix}/best_epoch"] = metrics["best_epoch"]
+                    wandb_run.summary[f"{prefix}/epochs_ran"] = metrics["epochs_ran"]
+
         fold_results.append(metrics)
 
         if wandb_run is not None:
@@ -472,7 +518,9 @@ def cross_validate(
                 "cv/Bias": metrics["Bias"],
                 "cv/n_train": len(fit_idx),
                 "cv/n_validation": len(val_idx),
-                "cv/duration_seconds": perf_counter() - start_time,
+                "cv/duration_seconds": metrics["duration_seconds"],
+                **{f"cv/{key}": metrics[key] for key in
+                   ("Train_MAE", "Train_RMSE", "best_epoch", "epochs_ran") if key in metrics},
             })
 
         predictions.append(
@@ -535,6 +583,8 @@ def summarize_cv(df_scores):
         "Bias",
     ]
 
+    metrics += [key for key in ("Train_MAE", "Train_RMSE", "best_epoch", "epochs_ran", "duration_seconds")
+                if key in df_scores.columns]
     summary = {}
 
     for metric in metrics:
