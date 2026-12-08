@@ -1,0 +1,61 @@
+selection_metric: MAE_mean
+expected_trials: 207
+tuning_commit: 93100b29100dfaca9f06b464e1f6939d08fec731
+wandb_project: ant-morphology-prediction
+seed: 42
+validation_fraction: 0.15
+test_cohort_policy: intersection_of_original_benchmark_eligibility
+targets:
+  WL:
+    expected_trials: 54
+    n_development: 2804
+    experiment: TabPFN__EFD_SIZES__raw__tune_007
+    campaign: 20261207T220040044551Z-3280207
+    model: TabPFN
+    features: EFD_SIZES
+    cleaning: raw
+    cv_mae: 0.0967096270987522
+    selected_params:
+      n_estimators: 2
+      softmax_temperature: 0.6
+  HL:
+    expected_trials: 54
+    n_development: 2804
+    experiment: TabPFN__EFD_LF__raw__tune_008
+    campaign: 20261207T220719390046Z-3280213
+    model: TabPFN
+    features: EFD_LF
+    cleaning: raw
+    cv_mae: 0.1159207547941484
+    selected_params:
+      n_estimators: 8
+      softmax_temperature: 0.6
+  EL:
+    expected_trials: 45
+    n_development: 2593
+    experiment: ResNet18__LF__raw__tune_010
+    campaign: 20261207T223933215040Z-3280228
+    model: ResNet18
+    features: LF
+    cleaning: raw
+    cv_mae: 0.0507586943015218
+    selected_params:
+      batch_size: 16
+      learning_rate: 0.001
+      backbone_lr: 0.0001
+      dropout: 0.2
+      max_epochs: 100
+      head_epochs: 10
+      patience: 10
+  TL:
+    expected_trials: 54
+    n_development: 2804
+    experiment: TabPFN__LF__raw__tune_008
+    campaign: 20261207T225734670755Z-3280235
+    model: TabPFN
+    features: LF
+    cleaning: raw
+    cv_mae: 0.3209810567232921
+    selected_params:
+      n_estimators: 2
+      softmax_temperature: 0.6
