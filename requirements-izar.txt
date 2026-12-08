@@ -1,0 +1,5 @@
+# Linux, NVIDIA V100, CUDA 12.6 PyTorch wheels (historical Izar setup).
+--extra-index-url https://download.pytorch.org/whl/cu126
+-r requirements.txt
+torch==2.7.0+cu126
+torchvision==0.22.0+cu126

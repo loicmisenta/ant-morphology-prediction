@@ -1,0 +1,5 @@
+# Linux/Windows CPU-only installation. For NVIDIA CUDA, see README.
+--extra-index-url https://download.pytorch.org/whl/cpu
+-r requirements.txt
+torch==2.7.0+cpu
+torchvision==0.22.0+cpu

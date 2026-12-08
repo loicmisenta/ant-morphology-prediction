@@ -1,0 +1,25 @@
+# Python 3.10. Shared project dependencies (CPU/GPU wheel variants below).
+# Core versions match the known experimental stack; other dependencies are
+# constrained to compatible release ranges, not a complete historical lockfile.
+numpy==1.26.4
+pandas==2.3.3
+scipy==1.15.3
+scikit-learn==1.7.2
+scikit-image==0.25.2
+torch==2.7.0
+torchvision==0.22.0
+tabpfn==10.3.0
+wandb==0.25.1
+# Image preprocessing, scale extraction and data loading
+opencv-python-headless==4.11.0.86
+Pillow>=10,<13
+pyefd>=1.6,<2
+pyreadr>=0.5,<1
+easyocr==1.7.2
+PyYAML>=6,<7
+joblib>=1.4,<2
+# Notebooks, plots and reproducibility tools
+matplotlib>=3.8,<4
+jupyterlab>=4,<5
+ipykernel>=6,<8
+papermill>=2.6,<3

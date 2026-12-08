@@ -11,8 +11,8 @@
 
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
-source "$HOME/miniconda3/etc/profile.d/conda.sh"
-conda activate nanofm
+source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
+conda activate "${ANT_CONDA_ENV:-ant-morphology}"
 export PYTHONUNBUFFERED=1
 export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export MKL_NUM_THREADS="$SLURM_CPUS_PER_TASK"
