@@ -1,0 +1,19 @@
+#!/bin/bash
+#SBATCH --job-name=ant-predict
+#SBATCH --partition=gpu
+#SBATCH --account=cs-503
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH --time=00:30:00
+#SBATCH --output=logs/%x-%j.out
+#SBATCH --error=logs/%x-%j.err
+
+set -euo pipefail
+cd "$SLURM_SUBMIT_DIR"
+source "$HOME/miniconda3/etc/profile.d/conda.sh"
+conda activate nanofm
+export PYTHONUNBUFFERED=1
+export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
+export MKL_NUM_THREADS="$SLURM_CPUS_PER_TASK"
+python -u scripts/predict.py "$@"
