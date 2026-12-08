@@ -30,3 +30,12 @@ venv/
 Thumbs.db
 
 *_executed.ipynb
+
+# Local Slurm and W&B logs
+logs/
+wandb/
+
+# Local environment variables and credentials
+.env
+.env.*
+!.env.example
