@@ -86,6 +86,18 @@ MODEL_REGISTRY = {
 }
 
 
+# Historical log-log variants are separate registry entries: existing defaults stay intact.
+LOG_LOG_MODELS = {
+    "LinearRegressionLogLog": "LinearRegression",
+    "HuberLogLog": "Huber",
+    "SVRLogLog": "SVR",
+    "ExtraTreesLogLog": "ExtraTrees",
+    "GradientBoostingLogLog": "GradientBoosting",
+}
+MODEL_REGISTRY.update({
+    name: ("regression.log_log", name, "tabular") for name in LOG_LOG_MODELS
+})
+
 BASELINE_MODELS = [
     "Median",
     "MajorAxis",
@@ -103,6 +115,9 @@ REGRESSION_MODELS = [
     "SVR",
     "KernelRidge",
     "KNN",
+    "LinearRegressionLogLog",
+    "HuberLogLog",
+    "SVRLogLog",
 ]
 
 
@@ -111,6 +126,8 @@ TREE_MODELS = [
     "ExtraTrees",
     "GradientBoosting",
     "HistGradientBoosting",
+    "ExtraTreesLogLog",
+    "GradientBoostingLogLog",
 ]
 
 
@@ -158,6 +175,9 @@ def get_model_module(name):
 
 def get_default_params(name):
 
+    if name in LOG_LOG_MODELS:
+        return get_default_params(LOG_LOG_MODELS[name])
+
     module = get_model_module(name)
 
     params = module.DEFAULT_PARAMS
@@ -169,6 +189,9 @@ def get_default_params(name):
 
 
 def get_param_grid(name):
+
+    if name in LOG_LOG_MODELS:
+        return get_param_grid(LOG_LOG_MODELS[name])
 
     module = get_model_module(name)
 

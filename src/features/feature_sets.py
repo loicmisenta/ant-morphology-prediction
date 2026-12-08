@@ -308,6 +308,21 @@ FEATURE_SETS.update({
 # Retrieve feature names
 # ============================================================
 
+# Extension: historical head HOG uses a 128x128 original-photo bounding box.
+# The EL/HL training path adds the "head_" prefix.
+PHOTO_HOG = [f"photo_hog_{i:04d}" for i in range(1764)]
+TL_PART_EFD = [c for part in BODY_PARTS for c in prefix_features(EFD, part)]
+TL_BODY_HOG = prefix_features(HOG, "body")
+FEATURE_SETS.update({
+    "PHOTO_HOG": PHOTO_HOG,
+    "PHOTO_HOG_LF": PHOTO_HOG + LF,
+    "TL_HOG": TL_BODY_HOG,
+    "TL_HOG_LF": TL_BODY_HOG + FEATURE_SETS["TL_LF"],
+    "TL_EFD_LF": TL_PART_EFD + FEATURE_SETS["TL_LF"],
+    "TL_EFD_HOG_LF": TL_PART_EFD + TL_BODY_HOG + FEATURE_SETS["TL_LF"],
+})
+
+
 def get_feature_set(name, prefix=None):
 
     name = name.upper().replace("+", "_").replace(" ", "")
