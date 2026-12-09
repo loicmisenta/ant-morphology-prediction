@@ -1,0 +1,83 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: ResNet18Frozen__L__raw
+  model: ResNet18
+  features: L
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__PROJECTED__raw
+  model: ResNet18
+  features: PROJECTED
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__EFD__raw
+  model: ResNet18
+  features: EFD
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__EFD_SIZES__raw
+  model: ResNet18
+  features: EFD_SIZES
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__EFD_L__raw
+  model: ResNet18
+  features: EFD_L
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__EFD_LF__raw
+  model: ResNet18
+  features: EFD_LF
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__HOG__raw
+  model: ResNet18
+  features: HOG
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__HOG_SIZES__raw
+  model: ResNet18
+  features: HOG_SIZES
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__HOG_L__raw
+  model: ResNet18
+  features: HOG_L
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__HOG_LF__raw
+  model: ResNet18
+  features: HOG_LF
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__EFD_HOG__raw
+  model: ResNet18
+  features: EFD_HOG
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__EFD_HOG_SIZES__raw
+  model: ResNet18
+  features: EFD_HOG_SIZES
+  cleaning: raw
+  params:
+    fine_tune: false
+- name: ResNet18Frozen__EFD_HOG_LF__raw
+  model: ResNet18
+  features: EFD_HOG_LF
+  cleaning: raw
+  params:
+    fine_tune: false

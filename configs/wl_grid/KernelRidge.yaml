@@ -1,0 +1,57 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: KernelRidge__SIZES__raw
+  model: KernelRidge
+  features: SIZES
+  cleaning: raw
+- name: KernelRidge__PROJECTED__raw
+  model: KernelRidge
+  features: PROJECTED
+  cleaning: raw
+- name: KernelRidge__EFD__raw
+  model: KernelRidge
+  features: EFD
+  cleaning: raw
+- name: KernelRidge__EFD_SIZES__raw
+  model: KernelRidge
+  features: EFD_SIZES
+  cleaning: raw
+- name: KernelRidge__EFD_L__raw
+  model: KernelRidge
+  features: EFD_L
+  cleaning: raw
+- name: KernelRidge__EFD_LF__raw
+  model: KernelRidge
+  features: EFD_LF
+  cleaning: raw
+- name: KernelRidge__HOG__raw
+  model: KernelRidge
+  features: HOG
+  cleaning: raw
+- name: KernelRidge__HOG_SIZES__raw
+  model: KernelRidge
+  features: HOG_SIZES
+  cleaning: raw
+- name: KernelRidge__HOG_L__raw
+  model: KernelRidge
+  features: HOG_L
+  cleaning: raw
+- name: KernelRidge__HOG_LF__raw
+  model: KernelRidge
+  features: HOG_LF
+  cleaning: raw
+- name: KernelRidge__EFD_HOG__raw
+  model: KernelRidge
+  features: EFD_HOG
+  cleaning: raw
+- name: KernelRidge__EFD_HOG_SIZES__raw
+  model: KernelRidge
+  features: EFD_HOG_SIZES
+  cleaning: raw
+- name: KernelRidge__EFD_HOG_LF__raw
+  model: KernelRidge
+  features: EFD_HOG_LF
+  cleaning: raw

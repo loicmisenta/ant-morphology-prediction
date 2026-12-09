@@ -1,0 +1,17 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: ExtraTreesLogLog__SIZES__raw
+  model: ExtraTreesLogLog
+  features: SIZES
+  cleaning: raw
+- name: ExtraTreesLogLog__L__raw
+  model: ExtraTreesLogLog
+  features: L
+  cleaning: raw
+- name: ExtraTreesLogLog__PROJECTED__raw
+  model: ExtraTreesLogLog
+  features: PROJECTED
+  cleaning: raw

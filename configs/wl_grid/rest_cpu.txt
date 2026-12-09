@@ -1,0 +1,8 @@
+ElasticNet
+Huber
+HuberLogLog
+KNN
+LinearRegression
+LinearRegressionLogLog
+Ridge
+RidgeLogLog

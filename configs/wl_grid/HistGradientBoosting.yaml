@@ -1,0 +1,57 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: HistGradientBoosting__SIZES__raw
+  model: HistGradientBoosting
+  features: SIZES
+  cleaning: raw
+- name: HistGradientBoosting__PROJECTED__raw
+  model: HistGradientBoosting
+  features: PROJECTED
+  cleaning: raw
+- name: HistGradientBoosting__EFD__raw
+  model: HistGradientBoosting
+  features: EFD
+  cleaning: raw
+- name: HistGradientBoosting__EFD_SIZES__raw
+  model: HistGradientBoosting
+  features: EFD_SIZES
+  cleaning: raw
+- name: HistGradientBoosting__EFD_L__raw
+  model: HistGradientBoosting
+  features: EFD_L
+  cleaning: raw
+- name: HistGradientBoosting__EFD_LF__raw
+  model: HistGradientBoosting
+  features: EFD_LF
+  cleaning: raw
+- name: HistGradientBoosting__HOG__raw
+  model: HistGradientBoosting
+  features: HOG
+  cleaning: raw
+- name: HistGradientBoosting__HOG_SIZES__raw
+  model: HistGradientBoosting
+  features: HOG_SIZES
+  cleaning: raw
+- name: HistGradientBoosting__HOG_L__raw
+  model: HistGradientBoosting
+  features: HOG_L
+  cleaning: raw
+- name: HistGradientBoosting__HOG_LF__raw
+  model: HistGradientBoosting
+  features: HOG_LF
+  cleaning: raw
+- name: HistGradientBoosting__EFD_HOG__raw
+  model: HistGradientBoosting
+  features: EFD_HOG
+  cleaning: raw
+- name: HistGradientBoosting__EFD_HOG_SIZES__raw
+  model: HistGradientBoosting
+  features: EFD_HOG_SIZES
+  cleaning: raw
+- name: HistGradientBoosting__EFD_HOG_LF__raw
+  model: HistGradientBoosting
+  features: EFD_HOG_LF
+  cleaning: raw

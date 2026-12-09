@@ -1,0 +1,57 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: ResNet18__L__raw
+  model: ResNet18
+  features: L
+  cleaning: raw
+- name: ResNet18__PROJECTED__raw
+  model: ResNet18
+  features: PROJECTED
+  cleaning: raw
+- name: ResNet18__EFD__raw
+  model: ResNet18
+  features: EFD
+  cleaning: raw
+- name: ResNet18__EFD_SIZES__raw
+  model: ResNet18
+  features: EFD_SIZES
+  cleaning: raw
+- name: ResNet18__EFD_L__raw
+  model: ResNet18
+  features: EFD_L
+  cleaning: raw
+- name: ResNet18__EFD_LF__raw
+  model: ResNet18
+  features: EFD_LF
+  cleaning: raw
+- name: ResNet18__HOG__raw
+  model: ResNet18
+  features: HOG
+  cleaning: raw
+- name: ResNet18__HOG_SIZES__raw
+  model: ResNet18
+  features: HOG_SIZES
+  cleaning: raw
+- name: ResNet18__HOG_L__raw
+  model: ResNet18
+  features: HOG_L
+  cleaning: raw
+- name: ResNet18__HOG_LF__raw
+  model: ResNet18
+  features: HOG_LF
+  cleaning: raw
+- name: ResNet18__EFD_HOG__raw
+  model: ResNet18
+  features: EFD_HOG
+  cleaning: raw
+- name: ResNet18__EFD_HOG_SIZES__raw
+  model: ResNet18
+  features: EFD_HOG_SIZES
+  cleaning: raw
+- name: ResNet18__EFD_HOG_LF__raw
+  model: ResNet18
+  features: EFD_HOG_LF
+  cleaning: raw

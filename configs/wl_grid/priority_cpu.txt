@@ -1,0 +1,9 @@
+ExtraTrees
+ExtraTreesLogLog
+GradientBoosting
+GradientBoostingLogLog
+HistGradientBoosting
+KernelRidge
+RandomForest
+SVR
+SVRLogLog

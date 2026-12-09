@@ -1,0 +1,9 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: LinearRegressionLogLog__SIZES__raw
+  model: LinearRegressionLogLog
+  features: SIZES
+  cleaning: raw

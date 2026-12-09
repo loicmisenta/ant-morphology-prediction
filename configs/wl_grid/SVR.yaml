@@ -1,0 +1,85 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: SVR__SIZES__raw
+  model: SVR
+  features: SIZES
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__PROJECTED__raw
+  model: SVR
+  features: PROJECTED
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__EFD__raw
+  model: SVR
+  features: EFD
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__EFD_SIZES__raw
+  model: SVR
+  features: EFD_SIZES
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__EFD_L__raw
+  model: SVR
+  features: EFD_L
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__EFD_LF__raw
+  model: SVR
+  features: EFD_LF
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__HOG_SIZES__raw
+  model: SVR
+  features: HOG_SIZES
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__HOG_L__raw
+  model: SVR
+  features: HOG_L
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__EFD_HOG__raw
+  model: SVR
+  features: EFD_HOG
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: SVR__EFD_HOG_SIZES__raw
+  model: SVR
+  features: EFD_HOG_SIZES
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01

@@ -1,0 +1,19 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: RidgeLogLog__L__raw
+  model: Ridge
+  features: L
+  cleaning: raw
+  params:
+    log_log: true
+    alpha: 1.0
+- name: RidgeLogLog__PROJECTED__raw
+  model: Ridge
+  features: PROJECTED
+  cleaning: raw
+  params:
+    log_log: true
+    alpha: 1.0

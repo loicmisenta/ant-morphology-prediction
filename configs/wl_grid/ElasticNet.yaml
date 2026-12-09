@@ -1,0 +1,57 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: ElasticNet__SIZES__raw
+  model: ElasticNet
+  features: SIZES
+  cleaning: raw
+- name: ElasticNet__PROJECTED__raw
+  model: ElasticNet
+  features: PROJECTED
+  cleaning: raw
+- name: ElasticNet__EFD__raw
+  model: ElasticNet
+  features: EFD
+  cleaning: raw
+- name: ElasticNet__EFD_SIZES__raw
+  model: ElasticNet
+  features: EFD_SIZES
+  cleaning: raw
+- name: ElasticNet__EFD_L__raw
+  model: ElasticNet
+  features: EFD_L
+  cleaning: raw
+- name: ElasticNet__EFD_LF__raw
+  model: ElasticNet
+  features: EFD_LF
+  cleaning: raw
+- name: ElasticNet__HOG__raw
+  model: ElasticNet
+  features: HOG
+  cleaning: raw
+- name: ElasticNet__HOG_SIZES__raw
+  model: ElasticNet
+  features: HOG_SIZES
+  cleaning: raw
+- name: ElasticNet__HOG_L__raw
+  model: ElasticNet
+  features: HOG_L
+  cleaning: raw
+- name: ElasticNet__HOG_LF__raw
+  model: ElasticNet
+  features: HOG_LF
+  cleaning: raw
+- name: ElasticNet__EFD_HOG__raw
+  model: ElasticNet
+  features: EFD_HOG
+  cleaning: raw
+- name: ElasticNet__EFD_HOG_SIZES__raw
+  model: ElasticNet
+  features: EFD_HOG_SIZES
+  cleaning: raw
+- name: ElasticNet__EFD_HOG_LF__raw
+  model: ElasticNet
+  features: EFD_HOG_LF
+  cleaning: raw

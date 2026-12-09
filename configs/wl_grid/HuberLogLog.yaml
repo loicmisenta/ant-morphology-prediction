@@ -1,0 +1,23 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: HuberLogLog__SIZES__raw
+  model: HuberLogLog
+  features: SIZES
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: HuberLogLog__L__raw
+  model: HuberLogLog
+  features: L
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: HuberLogLog__PROJECTED__raw
+  model: HuberLogLog
+  features: PROJECTED
+  cleaning: raw
+  params:
+    epsilon: 1.1

@@ -1,0 +1,83 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: Huber__SIZES__raw
+  model: Huber
+  features: SIZES
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__PROJECTED__raw
+  model: Huber
+  features: PROJECTED
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__EFD__raw
+  model: Huber
+  features: EFD
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__EFD_SIZES__raw
+  model: Huber
+  features: EFD_SIZES
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__EFD_L__raw
+  model: Huber
+  features: EFD_L
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__EFD_LF__raw
+  model: Huber
+  features: EFD_LF
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__HOG__raw
+  model: Huber
+  features: HOG
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__HOG_SIZES__raw
+  model: Huber
+  features: HOG_SIZES
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__HOG_L__raw
+  model: Huber
+  features: HOG_L
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__HOG_LF__raw
+  model: Huber
+  features: HOG_LF
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__EFD_HOG__raw
+  model: Huber
+  features: EFD_HOG
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__EFD_HOG_SIZES__raw
+  model: Huber
+  features: EFD_HOG_SIZES
+  cleaning: raw
+  params:
+    epsilon: 1.1
+- name: Huber__EFD_HOG_LF__raw
+  model: Huber
+  features: EFD_HOG_LF
+  cleaning: raw
+  params:
+    epsilon: 1.1

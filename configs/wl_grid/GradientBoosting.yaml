@@ -1,0 +1,122 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: GradientBoosting__SIZES__raw
+  model: GradientBoosting
+  features: SIZES
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__PROJECTED__raw
+  model: GradientBoosting
+  features: PROJECTED
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__EFD__raw
+  model: GradientBoosting
+  features: EFD
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__EFD_SIZES__raw
+  model: GradientBoosting
+  features: EFD_SIZES
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__EFD_L__raw
+  model: GradientBoosting
+  features: EFD_L
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__EFD_LF__raw
+  model: GradientBoosting
+  features: EFD_LF
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__HOG__raw
+  model: GradientBoosting
+  features: HOG
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__HOG_SIZES__raw
+  model: GradientBoosting
+  features: HOG_SIZES
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__HOG_L__raw
+  model: GradientBoosting
+  features: HOG_L
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__HOG_LF__raw
+  model: GradientBoosting
+  features: HOG_LF
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__EFD_HOG__raw
+  model: GradientBoosting
+  features: EFD_HOG
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__EFD_HOG_SIZES__raw
+  model: GradientBoosting
+  features: EFD_HOG_SIZES
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoosting__EFD_HOG_LF__raw
+  model: GradientBoosting
+  features: EFD_HOG_LF
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03

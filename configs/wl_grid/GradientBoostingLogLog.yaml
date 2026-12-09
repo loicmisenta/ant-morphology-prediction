@@ -1,0 +1,23 @@
+target: WL
+wandb_project: ant-morphology-prediction
+wandb_group: WL-grid-extension
+job_type: benchmark
+experiments:
+- name: GradientBoostingLogLog__SIZES__raw
+  model: GradientBoostingLogLog
+  features: SIZES
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
+- name: GradientBoostingLogLog__PROJECTED__raw
+  model: GradientBoostingLogLog
+  features: PROJECTED
+  cleaning: raw
+  params:
+    n_estimators: 200
+    min_samples_leaf: 8
+    max_depth: 3
+    learning_rate: 0.03
