@@ -542,3 +542,43 @@ experiments:
   params:
     version: V3_5_FAST
     n_estimators: 4
+- name: TabPFN__EFD_HOG_SIZES__raw
+  model: TabPFN
+  features: EFD_HOG_SIZES
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__HOG_SIZES__raw
+  model: TabPFN
+  features: HOG_SIZES
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__EFD_L__raw
+  model: TabPFN
+  features: EFD_L
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__HOG_L__raw
+  model: TabPFN
+  features: HOG_L
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: SVR__PROJECTED__raw
+  model: SVR
+  features: PROJECTED
+  cleaning: raw
+  params:
+    C: 100.0
+    gamma: 0.01
+    epsilon: 0.01
+- name: ExtraTrees__EFD_LF__raw
+  model: ExtraTrees
+  features: EFD_LF
+  cleaning: raw
