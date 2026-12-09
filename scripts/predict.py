@@ -150,6 +150,7 @@ def main():
     parser.add_argument("--data", type=Path, default=ROOT / "data/processed/unified_protocol",
                         help="Root containing arrays (and features/splits in verification mode)")
     parser.add_argument("--models", type=Path, default=ROOT / "results/final")
+    parser.add_argument("--config", type=Path, default=None, help="Frozen selection YAML; defaults to final.yaml inside --models, then configs/final.yaml")
     parser.add_argument("--target", choices=(*TARGETS, "all"), default="all")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
     parser.add_argument("--output", type=Path)
@@ -161,7 +162,8 @@ def main():
     if args.device == "cuda":
         require(torch.cuda.is_available(), "CUDA unavailable; run inside a GPU allocation")
     data = args.data.resolve()
-    frozen = yaml.safe_load((ROOT / "configs/final.yaml").read_text(encoding="utf-8"))
+    config_path = args.config or (args.models / "final.yaml" if (args.models / "final.yaml").is_file() else ROOT / "configs/final.yaml")
+    frozen = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     df = read_table(data / "features.csv" if args.verify else args.input)
     require(len(df) > 0, "Empty input")
     targets = TARGETS if args.target == "all" else (args.target,)

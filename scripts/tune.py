@@ -54,19 +54,24 @@ def reference_cohort(target, original, data, reference_root):
     if target == "WL":
         return None
     from train import file_hash
-    names = {e["name"] for e in original["experiments"]}
-    for folder in sorted((reference_root / target / "full").glob("*"), reverse=True):
+    active = read_yaml(ROOT / "configs" / f"{target}.yaml")
+    folders = sorted((reference_root / target / "full").glob("*"), reverse=True)
+    pinned = read_yaml(ROOT / "configs/tuning.yaml").get("reference_campaigns", {}).get(target)
+    folders.sort(key=lambda folder: folder.name != pinned)
+    for folder in folders:
         manifest_path = folder / "manifest.json"
         cohort = folder / "common_development_ids.csv"
         if not manifest_path.is_file() or not cohort.is_file():
             continue
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        definition = manifest.get("config")
+        if definition not in (original, active):
+            continue
+        names = {e["name"] for e in definition["experiments"]}
         if manifest.get("smoke") or set(manifest.get("requested", [])) != names:
             continue
         if not all((folder / name / "complete.json").is_file() for name in names):
             continue
-        if manifest.get("config") != original:
-            raise RuntimeError(f"Reference config differs: {folder}")
         for filename in ("features", "splits"):
             if manifest.get(f"{filename}_sha256") != file_hash(data / f"{filename}.csv"):
                 raise RuntimeError(f"Reference {filename} hash differs: {folder}")
@@ -84,10 +89,12 @@ def selected_reference(target, original, data, reference_root, cfg):
         raise ValueError(f"Invalid reference campaign: {campaign}")
     folder = reference_root / target / "full" / campaign
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    names = {e["name"] for e in original["experiments"]}
+    active = read_yaml(ROOT / "configs" / f"{target}.yaml")
+    definition = manifest.get("config")
+    names = {e["name"] for e in definition["experiments"]} if definition in (original, active) else set()
     if (manifest.get("target") != target or manifest.get("smoke")
             or set(manifest.get("requested", [])) != names
-            or manifest.get("config") != original
+            or definition not in (original, active)
             or not all((folder / name / "complete.json").is_file() for name in names)):
         raise RuntimeError(f"Reference benchmark is not complete or differs: {folder}")
     for filename in ("features", "splits"):
@@ -99,18 +106,26 @@ def selected_reference(target, original, data, reference_root, cfg):
     return cohort
 
 
+def historical_config(target):
+    """Immutable eligibility policy, from the original tuning revision.
+
+    The active target YAML is the sole experiment catalogue; the Git revision
+    is consulted only to preserve the historical cohort and audit old manifests.
+    """
+    raw = subprocess.check_output(["git", "show",
+        f"93100b29100dfaca9f06b464e1f6939d08fec731:configs/{target}.yaml"], cwd=ROOT)
+    return yaml.safe_load(raw.decode("utf-8"))
+
+
 def catalogue(target):
-    """Original and previously added experiments; no separate tuning pipeline."""
-    original = read_yaml(ROOT / "configs" / f"{target}.yaml")
-    experiments = list(original["experiments"])
-    for path in sorted((ROOT / "configs/extension").glob(f"{target}_*.yaml")):
-        extra = read_yaml(path)
-        if extra["target"] != target:
-            raise ValueError(f"Incorrect target in {path}")
-        experiments.extend(extra["experiments"])
+    original = historical_config(target)
+    active = read_yaml(ROOT / "configs" / f"{target}.yaml")
+    experiments = active["experiments"]
     names = [exp["name"] for exp in experiments]
     if len(names) != len(set(names)):
         raise ValueError(f"Duplicate experiment names for {target}")
+    if experiments[:len(original["experiments"])] != original["experiments"]:
+        raise ValueError(f"Historical experiment prefix changed for {target}")
     return original, experiments
 
 
@@ -259,7 +274,7 @@ def main():
         if args.index is None or not 0 <= args.index < len(tasks):
             parser.error(f"Use --target and --model, or legacy --index between 0 and {len(tasks) - 1}")
         target, name = tasks[args.index]
-        original = read_yaml(ROOT / "configs" / f"{target}.yaml")
+        original, _ = catalogue(target)
         bases = [next(e for e in original["experiments"] if e["name"] == name)]
         cohort = reference_cohort(target, original, args.data.resolve(), args.reference_root.resolve())
     # Resolve every requested search before starting the first training run.

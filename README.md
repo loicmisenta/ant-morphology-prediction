@@ -6,16 +6,20 @@ The pipeline combines physical scale calibration, image preprocessing, handcraft
 
 ## Results
 
-We use 3,506 specimens, split into 2,804 development specimens and 702 held-out test specimens. Models are selected using five-fold cross-validation; the final configurations are evaluated on the eligible specimens of the reserved test set.
+The dataset contains 3,506 specimens (2,804 development, 702 historical test).
+The completed campaign includes 262 benchmark configurations and 264 tuning
+trials. Selection uses mean five-fold development MAE only.
 
-| Target | Best model | Test MAE (mm) | Median relative error | Test R² | Test N |
+| Target | Selected model | CV MAE (mm) | Test MAE (mm) | Test R² | Test N |
 |---|---|---:|---:|---:|---:|
-| WL | TabPFN (EFD_SIZES) | 0.0770 | 2.63% | 0.951 | 702 |
-| HL | TabPFN (EFD_LF) | 0.1223 | 5.83% | 0.756 | 700 |
-| EL | ResNet18 (LF + head photo) | 0.0517 | 16.07% | 0.792 | 633 |
-| TL | TabPFN (TL_LF) | 0.3127 | 3.00% | 0.931 | 700 |
+| WL | TabPFN (EFD_SIZES) | 0.096710 | 0.077048 | 0.9513 | 702 |
+| HL | TabPFN (HOG_LF) | 0.113075 | 0.116321 | 0.8209 | 700 |
+| EL | ResNet18 (LF + head photo) | 0.050759 | 0.051733 | 0.7923 | 633 |
+| TL | TabPFN (EFD_LF) | 0.317124 | 0.307339 | 0.9407 | 700 |
 
-Compared with the best observed baseline on the same test specimens, the selected models reduce MAE by 33.3% (WL), 49.1% (HL), 63.6% (EL) and 64.4% (TL). For EL, the only baseline is a constant median predictor because there is no dedicated eye segmentation. Scale calibration and segmentation quality remain important limitations, particularly for eye length. These are empirical results on the historical split, not external validation.
+WL and EL retain their original evaluations. HL and TL were evaluated after a
+CV-only revised selection on a previously used historical test set; these are
+secondary descriptive evaluations, not independent external validation.
 
 ## Repository structure
 
@@ -98,131 +102,62 @@ Run `notebooks/00_preprocessing.ipynb` using the `ant-morphology` kernel with `S
 
 ## Reproducing the experiments
 
-Choose one of the two workflows below. Run from the repository root at a committed revision. For a fresh reproduction, use a separate checkout with empty `results/` directories; do not overwrite the original campaign. Keep the same code, data, split and environment throughout the run.
+The four files `configs/WL.yaml`, `HL.yaml`, `EL.yaml`, `TL.yaml` define the
+entire benchmark. Use the original training, tuning, evaluation and inference
+scripts. Full Git history is needed to audit the immutable historical eligibility
+policy and training source hashes. Keep archived data, manifests and package
+versions; results are ignored by Git.
 
-### Option A — Local machine
-
-A CUDA-capable NVIDIA GPU is needed for the complete tuning and final evaluation workflow. First check that `torch.cuda.is_available()` returns `True`. Run the initial benchmarks:
-
-```bash
-python scripts/train.py --config configs/WL.yaml --device cuda --wandb-mode disabled
-python scripts/train.py --config configs/HL.yaml --device cuda --wandb-mode disabled
-python scripts/train.py --config configs/EL.yaml --device cuda --wandb-mode disabled
-python scripts/train.py --config configs/TL.yaml --device cuda --wandb-mode disabled
-```
-
-For a quick CPU smoke test instead, use `python scripts/train.py --config configs/WL.yaml --device cpu --only Median__MAJOR_AXIS__raw --smoke --wandb-mode disabled` (this does not reproduce the complete experiments).
-
-Run all 19 tuning groups (207 trials). On Bash:
+### Training and selective tuning
 
 ```bash
-for i in $(seq 0 18); do
-    python scripts/tune.py --index "$i" --wandb-mode disabled || exit 1
-done
+# Full benchmark, or add --only EXPERIMENT to fit specific configurations.
+sbatch jobs/training.sh WL
+python scripts/tune.py --list --target WL
+python scripts/tune.py --target WL --model SVR__LF__raw --dry-run
+sbatch jobs/tuning.sh --target WL --model SVR__LF__raw
+sbatch jobs/tuning.sh --target HL --model TabPFN__HOG_LF__raw TabPFN__EFD_HOG_LF__raw
 ```
 
-On Windows PowerShell:
+`--model` accepts exact experiment names or model families. Optional filters
+include `--features`, `--cleaning`, `--limit`, and `--smoke`. Historical
+`--index` values retain their original meaning. For a fresh reproduction use a
+separate checkout and results root; after training, pin the full benchmark
+campaign IDs in `configs/tuning.yaml` (`reference_campaigns`). For historical
+comparisons the original cohort is enforced; stop if eligibility changes.
 
-```powershell
-0..18 | ForEach-Object {
-    python scripts/tune.py --index $_ --wandb-mode disabled
-    if ($LASTEXITCODE -ne 0) { throw "Tuning failed for index $_" }
-}
-```
+### Auditing and selection
 
-Once all trials are complete, freeze the development-only selection, audit it and perform the final evaluation:
+The published `configs/final.yaml` is the frozen CV selection after consolidation.
+Run an audit in a separate output folder to avoid changing published artifacts:
 
 ```bash
-python scripts/freeze_selection.py
-python scripts/evaluate.py --config results/reproducibility/final.yaml --audit
-python scripts/evaluate.py --config results/reproducibility/final.yaml --run --wandb-mode disabled
-python scripts/compare_baselines.py
+python scripts/evaluate.py --audit --config configs/final.yaml --output results/audit_check
 ```
 
-Only proceed to each command when the previous one succeeds. The new selection configuration is saved under `results/reproducibility/`; the historical `configs/final.yaml` remains unchanged. Final results may vary with the environment and hardware.
-
-### Option B — EPFL Izar cluster
-
-[Izar](https://scitas-doc.epfl.ch/supercomputers/izar/) is an EPFL SCITAS GPU computing cluster used for the original experiments. Slurm allocates GPUs and schedules jobs, so training can run independently of the SSH session. Access to an appropriate project/account is required; adapt the job directives to the available allocation. The historical setup uses `gpu`, `cs-503` and V100 GPUs with the CUDA 12.6 PyTorch build. Consult [SCITAS documentation](https://scitas-doc.epfl.ch/) for current access and storage policies.
-
-Connect and clone the same committed code revision as your local project:
-
-```bash
-ssh <username>@izar.hpc.epfl.ch
-git clone https://github.com/loicmisenta/ant-morphology-prediction.git
-cd ant-morphology-prediction
-```
-
-Create the `ant-morphology` Conda environment and install `requirements-izar.txt` as described above. Transfer the preprocessed `unified_protocol/` directory to `data/processed/` in the cluster checkout, preferably using scratch storage for large arrays. For example, from a local terminal (replace `<username>` and prepare the remote destination first):
-
-```bash
-scp -r data/processed/unified_protocol <username>@izar.hpc.epfl.ch:~/ant-morphology-prediction/data/processed/
-```
-
-The saved mask/photo paths are rebased to the processed-data directory by the training and evaluation scripts. Keep a backup outside scratch storage.
-
-The Slurm scripts activate `ant-morphology` by default. `ANT_CONDA_ENV` and `CONDA_SH` can override the environment name and Conda initialization path. Set `WANDB_MODE=disabled` if logging is not needed.
-
-```bash
-mkdir -p logs
-export WANDB_MODE=disabled
-for target in WL HL EL TL; do
-    sbatch jobs/training.sh "$target"
-done
-squeue -u "$USER"
-```
-
-Wait for all four benchmark jobs to finish successfully, then submit tuning:
-
-```bash
-sbatch --array=0-18%3 jobs/tuning.sh
-squeue -u "$USER"
-```
-
-Inspect the `logs/` files and use `sacct` to check job exit states. After all 19 array tasks have completed successfully, run the development audit on the login node:
-
-```bash
-conda activate ant-morphology
-# Match the four-CPU job allocation used during tuning.
-export SLURM_CPUS_PER_TASK=4
-python scripts/freeze_selection.py
-python scripts/evaluate.py --config results/reproducibility/final.yaml --audit
-unset SLURM_CPUS_PER_TASK
-```
-
-Submit the GPU evaluation only if both commands succeed:
-
-```bash
-sbatch jobs/evaluation.sh --config results/reproducibility/final.yaml
-```
-
-Once final evaluation succeeds, run the supplementary CPU analysis:
-
-```bash
-python scripts/compare_baselines.py
-```
-
-### Original experiment vs. fresh reproduction
-
-`configs/final.yaml` contains the exact winners and campaign IDs from the original experiment. To verify that campaign, restore the archived `results/cluster/`, `results/tuning/`, data and exact manifest package versions, then run `python scripts/evaluate.py --audit` in a separate reproduction copy. A newly generated campaign has different IDs and must use `freeze_selection.py` instead. Never use the historical test results to change the model choices. The audit checks hashes, folds, complete trial counts and effective parameters, and final evaluation refuses to overwrite existing final target directories. For historical audits, the source files must match the recorded hashes (including line endings); keep the archived original artifacts.
+For a new selection use `scripts/freeze_selection.py --output PATH`, audit it,
+then evaluate in a separate staging directory only. Reusing the historical
+held-out set requires `--allow-reused-test`; report such scores as secondary.
+Do not evaluate again simply to verify a saved model. Partial and duplicate
+full tuning campaigns are rejected by the audit; smoke runs are excluded.
 
 ## Analysis and inference
 
-The `notebooks/analysis/` notebooks (01–06) load saved results and create comparison plots, learning curves, test error analysis and outlier galleries. Copy `results/cluster/`, `results/tuning/`, `results/final/` and `results/baselines/` from Izar to your local checkout before running them. Full outlier inspection also requires the original photographs and masks. No GPU or retraining is required for these notebooks.
-
-Reload and verify the saved models:
-
-```bash
-python scripts/predict.py --verify --device cuda
-# On Izar: sbatch jobs/prediction.sh --verify
-```
-
-Predict the four lengths for a real new, already preprocessed dataset:
+The notebooks in `notebooks/analysis/` use `results/cluster/comparison.csv`
+(the complete benchmark index), `results/tuning/`, `results/final/` and, when
+available, matched `results/baselines/`. Execute the notebooks from a checkout
+with the corresponding saved results and data. Clear outputs are intentional:
+regenerate figures and interpretation from the current artifacts.
 
 ```bash
+sbatch jobs/prediction.sh --verify --config configs/final.yaml --models results/final
+# New unlabeled specimens, after preprocessing:
 python scripts/predict.py --input /path/to/features.csv --data /path/to/processed-data --target all
 ```
 
-Replace the example paths with an actual dataset. Reference lengths are not required. Predictions and coverage reports are saved under `results/inference/`.
-
-All generated results (CV predictions, tuning manifests, fitted models, metrics and figures) are stored in `results/` and ignored by Git. Archive these files, the exact data and the environment separately; they are needed to reproduce the reported numbers. To record the resolved environment after installation, use `python -m pip freeze` and save the output alongside the experiment manifests.
+Verification reloads models and compares predictions without refitting. Reports
+are written to `results/inference/`. The immutable original benchmark campaigns
+and subsequent campaign files remain in their original paths (including the
+historically named `results/extension/`); their manifests and Git revisions are
+provenance, not a second pipeline. Previous final results and baseline reports
+are preserved under `results/archive/`. Never overwrite them.

@@ -298,7 +298,7 @@ def save_model(model, name, folder):
 
 def evaluate_target(target, rec, cohort, cfg, df, splits, data, folder, wandb_mode):
     c = rec["config"]
-    original = read_yaml(ROOT / "configs" / f"{target}.yaml")
+    original, _ = catalogue(target)
     dev = df[df.split.eq("development") & df[ID].isin(cohort[ID])].copy()
     test = df[df.split.eq("test")].copy()
     # Keep the original benchmark's test cohort; never silently shrink it for a new winner.
@@ -401,8 +401,8 @@ def main():
     df, splits = load_data(data)
     ranking, winners, cohorts, hashes = audit(cfg, df, splits, data, args.tuning_root, args.reference_root)
     output = args.output.resolve()
-    if "tuning_campaigns" in cfg:
-        require(output != (ROOT/"results/final").resolve(), "Use a separate output for the revised selection; preserve historical final results")
+    if args.run and "tuning_campaigns" in cfg:
+        require(output != (ROOT/"results/final").resolve(), "Evaluate revised models in a staging output, not the published results")
     output.mkdir(parents=True, exist_ok=True)
     snapshot = {"config":cfg, **hashes, "winners":winners}
     if args.audit:
