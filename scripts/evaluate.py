@@ -1,9 +1,12 @@
-"""Audit the frozen tuning campaign, then evaluate the four selected models once."""
+"""Audit development-only tuning and evaluate a frozen selection."""
 import argparse
 import gc
+import hashlib
 import json
 import os
+from functools import lru_cache
 from pathlib import Path
+import subprocess
 import sys
 from importlib.metadata import version
 
@@ -15,7 +18,8 @@ import torch
 import yaml
 from train import (ID, file_hash, relocate_visual_paths, feature_columns,
                    save_json, effective_params)
-from tune import plan, trial_params, canonical, reference_cohort
+from tune import (plan, trial_params, canonical, reference_cohort, selected_reference,
+                  catalogue, tuning_seed, tuning_space)
 from src.preprocessing.dataset import select_target_data, load_model_inputs
 from src.training.registry import get_default_params, get_modality
 from src.training.splits import load_splits, attach_splits, get_final_split
@@ -59,73 +63,164 @@ def load_data(data):
     return df, splits
 
 
-def audit(cfg, df, splits, data, tuning_root, reference_root):
-    """Read only development predictions; never fit or score a test model."""
+def git(*args):
+    return subprocess.check_output(["git", *args], cwd=ROOT)
+
+
+@lru_cache(maxsize=None)
+def revision_hashes(commit):
+    """Compare each campaign with its own committed training implementation."""
+    require(isinstance(commit, str) and len(commit) == 40 and all(c in "0123456789abcdef" for c in commit),
+            f"Invalid training commit: {commit}")
+    require(git("rev-parse", f"{commit}^{{commit}}").decode().strip() == commit,
+            f"Unknown commit {commit}")
+    paths = git("ls-tree", "-r", "--name-only", commit, "src").decode().splitlines()
+    def digest(path):
+        return hashlib.sha256(git("show", f"{commit}:{path}")).hexdigest()
+    return {p: digest(p) for p in paths if p.endswith(".py")}, digest("scripts/train.py")
+
+
+def current_hashes():
+    return ({str(p.relative_to(ROOT)): file_hash(p) for p in sorted((ROOT / "src").rglob("*.py"))},
+            file_hash(ROOT / "scripts/train.py"))
+
+
+def discover_campaigns(tuning_root, targets, include_selected=True):
+    """Pin full campaigns; smoke tests are never candidates."""
+    allowed = {"tuning", "tuning_selected"} if include_selected else {"tuning"}
+    result = {}
+    for target in targets:
+        rows = []
+        for path in sorted((tuning_root / target / "full").glob("*/manifest.json")):
+            m = read_json(path)
+            if m.get("config", {}).get("job_type") in allowed:
+                require(m.get("target") == target and not m.get("smoke"), f"Invalid campaign {path}")
+                rows.append({"campaign": path.parent.name, "manifest_sha256": file_hash(path)})
+        require(rows, f"Missing tuning campaigns for {target}")
+        result[target] = rows
+    return result
+
+
+def expected_trials(base, patches):
+    return [{**base, "name": f"{base['name']}__tune_{i:03d}", "params": patch,
+             "base_experiment": base["name"], "trial": i} for i, patch in enumerate(patches)]
+
+
+def audit(cfg, df, splits, data, tuning_root, reference_root, *, verify_winners=True):
+    """Validate the complete declared trial plans, OOF predictions and metrics.
+
+    Legacy frozen configs still use the original fixed plan. New frozen configs
+    pin each campaign and support both indexed and explicitly selected models.
+    No test predictions or metrics are opened here.
+    """
     tuning = read_yaml(ROOT / "configs/tuning.yaml")
     require(tuning["seed"] == cfg["seed"], "Tuning seed differs")
-    tasks = plan(tuning)
-    expected = {}
-    originals = {}
-    for index, (target, base_name) in enumerate(tasks):
-        original = originals.setdefault(target, read_yaml(ROOT / "configs" / f"{target}.yaml"))
-        base = next(e for e in original["experiments"] if e["name"] == base_name)
-        model = base["model"]
-        trials = trial_params(get_default_params(model), base.get("params", {}),
-                             tuning["spaces"][model], tuning["seed"] + index)
-        for i, patch in enumerate(trials):
-            name = f"{base_name}__tune_{i:03d}"
-            device = "cuda" if model in {"TabPFN", "MaskCNN", "ResNet18", "MLP"} else "cpu"
-            exp = {**base, "params": patch, "name": name}
-            params = effective_params(exp, device, False)
-            expected[(target, name)] = (base, params, i, device)
-    require(len(expected) == cfg["expected_trials"], "Trial plan size differs")
+    legacy_plan = plan(tuning)
+    dynamic = "tuning_campaigns" in cfg
+    pinned = cfg["tuning_campaigns"] if dynamic else discover_campaigns(tuning_root, cfg["targets"], False)
+    require(set(pinned) == set(cfg["targets"]), "Campaign targets differ")
     hashes = {f"{f}_sha256": file_hash(data / f"{f}.csv") for f in ("features", "splits")}
-    source_hashes = {str(p.relative_to(ROOT)): file_hash(p) for p in sorted((ROOT / "src").rglob("*.py"))}
-    train_hash = file_hash(ROOT / "scripts/train.py")
     dev = df[df.split.eq("development")].set_index(ID)
     rows, records, cohorts = [], {}, {}
+    seen_legacy = set()
     for target, choice in cfg["targets"].items():
-        original = originals[target]
-        reference = reference_cohort(target, original, data, reference_root)
-        reference_df = read_ids(reference) if reference is not None else dev.reset_index()[[ID, "fold"]]
-        folders = sorted((tuning_root / target / "full").glob("*/manifest.json"))
-        require(bool(folders), f"Missing tuning results for {target}")
+        original, all_experiments = catalogue(target)
+        bases = {e["name"]: e for e in all_experiments}
+        if dynamic:
+            ref = selected_reference(target, original, data, reference_root, tuning)
+        else:
+            ref = reference_cohort(target, original, data, reference_root)
+        reference_df = read_ids(ref) if ref is not None else dev.reset_index()[[ID, "fold"]]
+        require(reference_df[ID].is_unique, f"Duplicate reference IDs {target}")
+        same_cohort(reference_df, dev.loc[reference_df[ID]].reset_index()[[ID, "fold"]])
+        cohorts[target] = reference_df
         target_count = 0
-        for manifest_path in folders:
-            campaign = manifest_path.parent
+        campaign_names = set()
+        for pin in pinned[target]:
+            name = pin["campaign"]
+            require(Path(name).name == name and name not in (".", "..") and name not in campaign_names,
+                    f"Invalid or duplicate campaign {name}")
+            campaign_names.add(name)
+            campaign = tuning_root / target / "full" / name
+            manifest_path = campaign / "manifest.json"
+            require(file_hash(manifest_path) == pin["manifest_sha256"], f"Manifest changed {campaign}")
             m = read_json(manifest_path)
-            if m.get("config", {}).get("job_type") != "tuning":
-                continue
+            kind = m["config"]["job_type"]
+            require(kind in ({"tuning", "tuning_selected"} if dynamic else {"tuning"}), f"Unexpected job type {campaign}")
             require(m["target"] == target and not m["smoke"], f"Invalid campaign {campaign}")
-            require(m["git_commit"] == cfg["tuning_commit"], f"Unexpected tuning commit {campaign}")
-            require(m["seed"] == cfg["seed"] and m["validation_fraction"] == cfg["validation_fraction"] and not m["same_training_rows"], f"Protocol differs {campaign}")
+            commit = m["git_commit"]
+            if not dynamic:
+                require(commit == cfg["tuning_commit"], f"Unexpected tuning commit {campaign}")
+            require(m["seed"] == cfg["seed"] and m["validation_fraction"] == cfg["validation_fraction"]
+                    and not m["same_training_rows"], f"Protocol differs {campaign}")
             require(all(m[k] == v for k, v in hashes.items()), f"Dataset hash differs {campaign}")
-            require(m["source_hashes"] == source_hashes and m["train_script_sha256"] == train_hash,
-                    f"Training source changed since tuning: {campaign}")
+            source, train_hash = revision_hashes(commit)
+            require(m["source_hashes"] == source and m["train_script_sha256"] == train_hash,
+                    f"Training source differs from committed revision: {campaign}")
             for pkg, v in m["packages"].items():
                 if v is not None:
                     require(version(pkg) == v, f"Package version changed: {pkg}")
-            require(m["config"]["experiments"][:len(original["experiments"])] == original["experiments"],
-                    f"Original benchmark definition differs: {campaign}")
             common = read_ids(campaign / "common_development_ids.csv")
             require(common[ID].is_unique and len(common) == choice["n_development"] == m["N_common"], f"Invalid cohort {campaign}")
             same_cohort(common, reference_df)
             require(set(common[ID]) <= set(dev.index), "Test specimen found in CV")
-            cohorts[target] = common
-            for name in m["requested"]:
+            experiments = m["config"]["experiments"]
+            n_original = len(original["experiments"])
+            require(experiments[:n_original] == original["experiments"], f"Original benchmark differs {campaign}")
+            declared = experiments[n_original:]
+            require(bool(declared), f"Missing trial definitions {campaign}")
+            base_name = declared[0]["base_experiment"]
+            require(base_name in bases, f"Unknown base experiment {base_name}")
+            base = bases[base_name]
+            if kind == "tuning":
+                require((target, base_name) in legacy_plan, f"Unknown legacy finalist {base_name}")
+                require((target, base_name) not in seen_legacy, f"Duplicate legacy finalist {base_name}")
+                seen_legacy.add((target, base_name))
+                seed = tuning["seed"] + legacy_plan.index((target, base_name))
+                space = tuning["spaces"][base["model"]]
+            else:
+                meta = m["config"]["tuning_selection"]
+                seed = tuning_seed(tuning, target, base_name)
+                space = tuning_space(tuning, base["model"])
+                require(meta["base_experiment"] == base_name and meta["search_seed"] == seed
+                        and meta["space"] == space and meta["reference_campaign"] == ref.parent.name,
+                        f"Selected tuning plan differs {campaign}")
+            patches = trial_params(get_default_params(base["model"]), base.get("params", {}), space, seed)
+            expected = expected_trials(base, patches)
+            require(declared == expected and set(m["requested"]) == {e["name"] for e in expected}
+                    and len(m["requested"]) == len(expected),
+                    f"Incomplete/changed tuning grid {campaign}; full trials required")
+            device = m["device"]
+            require(device in ("cpu", "cuda"), f"Invalid device {campaign}")
+            if kind == "tuning":
+                require(device == ("cuda" if base["model"] in {"TabPFN", "MaskCNN", "ResNet18", "MLP"} else "cpu"),
+                        f"Legacy device differs {campaign}")
+            for exp in expected:
+                name = exp["name"]
                 key = (target, name)
-                require(key in expected and key not in records, f"Unexpected or duplicate trial {key}")
-                base, params, trial, device = expected[key]
+                require(key not in records, f"Duplicate trial {key}; resolve repeated campaigns before selection")
                 folder = campaign / name
                 require((folder / "complete.json").is_file(), f"Incomplete: {folder}")
                 c = read_json(folder / "config.json")
                 require(c["target"] == target and c["experiment"] == name and c["campaign"] == campaign.name
-                        and c["job_type"] == "tuning" and not c["smoke"] and c["trial"] == trial
-                        and c["base_experiment"] == base["name"] and c["model"] == base["model"]
-                        and c["features"] == base["features"] and c["cleaning"] == base["cleaning"]
-                        and c["device"] == device and c["git_commit"] == cfg["tuning_commit"]
+                        and c["job_type"] == kind and not c["smoke"] and c["trial"] == exp["trial"]
+                        and c["base_experiment"] == base_name and c["model"] == base["model"]
+                        and c["features"] == base["features"] and c["cleaning"] == base.get("cleaning", "raw")
+                        and c["device"] == device and c["git_commit"] == commit
                         and c["seed"] == cfg["seed"] and c["validation_fraction"] == cfg["validation_fraction"]
                         and not c["same_training_rows"] and c["n_common"] == len(common), f"Trial config differs {folder}")
+                # Existing Izar jobs use four CPUs. The runtime clamp must not depend on
+                # the resources of the node doing the audit.
+                previous = os.environ.pop("SLURM_CPUS_PER_TASK", None)
+                try:
+                    params = effective_params(exp, device, False)
+                    if "n_jobs" in params and params["n_jobs"] != c["params"].get("n_jobs"):
+                        os.environ["SLURM_CPUS_PER_TASK"] = "4"
+                        params = effective_params(exp, device, False)
+                finally:
+                    os.environ.pop("SLURM_CPUS_PER_TASK", None)
+                    if previous is not None:
+                        os.environ["SLURM_CPUS_PER_TASK"] = previous
                 require(canonical(c["params"]) == canonical(params), f"Hyperparameters differ {folder}")
                 require(c["feature_columns"] == feature_columns(target, c["features"]), f"Features differ {folder}")
                 p = read_ids(folder / "cv_predictions.csv")
@@ -148,26 +243,32 @@ def audit(cfg, df, splits, data, tuning_root, reference_root):
                         require(1 <= best <= len(h), f"Invalid best epoch {folder}")
                         np.testing.assert_allclose(h.loc[h.epoch.eq(best), "val_mae"].iloc[0], h.val_mae.min(), rtol=1e-6, atol=1e-7)
                 mae = float(s.MAE.mean())
-                summary = read_json(folder / "summary.json")
-                np.testing.assert_allclose(summary["MAE_mean"], mae, rtol=1e-8, atol=1e-9)
+                require(np.isfinite(mae), f"Invalid MAE {folder}")
+                np.testing.assert_allclose(read_json(folder / "summary.json")["MAE_mean"], mae, rtol=1e-8, atol=1e-9)
                 records[key] = {"config": c, "folder": str(folder), "mae": mae}
                 rows.append({"target": target, "experiment": name, "campaign": campaign.name,
                              "model": c["model"], "features": c["features"], "MAE_mean": mae,
-                             "MAE_std": float(s.MAE.std(ddof=1)), "N": len(p)})
+                             "MAE_std": float(s.MAE.std(ddof=1)), "N": len(p), "git_commit": commit})
                 target_count += 1
-        require(target_count == choice["expected_trials"], f"Expected {choice['expected_trials']} trials for {target}, got {target_count}")
+        if verify_winners:
+            require(target_count == choice["expected_trials"], f"Expected {choice['expected_trials']} trials for {target}, got {target_count}")
         print(f"{target}: {target_count} trials audited", flush=True)
-    require(set(records) == set(expected), "Missing tuning trials")
+    require(seen_legacy == set(legacy_plan), "Missing legacy tuning finalists")
+    if verify_winners:
+        require(len(records) == cfg["expected_trials"], "Trial count differs")
     ranking = pd.DataFrame(rows).sort_values(["target", "MAE_mean", "experiment"])
     winners = {}
     for target, choice in cfg["targets"].items():
         top = ranking[ranking.target.eq(target)].iloc[0]
-        require(top.experiment == choice["experiment"] and top.campaign == choice["campaign"], f"Frozen winner differs for {target}")
-        np.testing.assert_allclose(top.MAE_mean, choice["cv_mae"], rtol=1e-7, atol=1e-8)
-        rec = records[(target, choice["experiment"])]
+        rec = records[(target, top.experiment)]
         c = rec["config"]
-        require(all(c[k] == choice[k] for k in ("model", "features", "cleaning")), f"Frozen model differs {target}")
-        require(all(c["params"][k] == v for k, v in choice["selected_params"].items()), f"Frozen parameters differ {target}")
+        if verify_winners:
+            require(top.experiment == choice["experiment"] and top.campaign == choice["campaign"], f"Frozen winner differs for {target}")
+            np.testing.assert_allclose(top.MAE_mean, choice["cv_mae"], rtol=1e-7, atol=1e-8)
+            require(all(c[k] == choice[k] for k in ("model", "features", "cleaning")), f"Frozen model differs {target}")
+            require(all(c["params"][k] == v for k, v in choice["selected_params"].items()), f"Frozen parameters differ {target}")
+            if dynamic:
+                require(c["git_commit"] == choice["git_commit"] and canonical(c["params"]) == canonical(choice["selected_params"]), f"Frozen revision or parameters differ {target}")
         winners[target] = rec
     print(f"ALL {len(records)} TUNING TRIALS VALIDATED", flush=True)
     return ranking, winners, cohorts, hashes
@@ -186,10 +287,10 @@ def save_model(model, name, folder):
         save_fitted_tabpfn_model(model, path)
     else:
         import joblib
-        # The fitted wrapper includes preprocessing and the restored best network.
-        model.model_.to("cpu")
-        model.device_ = torch.device("cpu")
-        model.device = "cpu"
+        if name in ("MaskCNN", "ResNet18", "MLP"):
+            model.model_.to("cpu")
+            model.device_ = torch.device("cpu")
+            model.device = "cpu"
         path = folder / "model.joblib"
         joblib.dump(model, path)
     return path.name
@@ -200,7 +301,7 @@ def evaluate_target(target, rec, cohort, cfg, df, splits, data, folder, wandb_mo
     original = read_yaml(ROOT / "configs" / f"{target}.yaml")
     dev = df[df.split.eq("development") & df[ID].isin(cohort[ID])].copy()
     test = df[df.split.eq("test")].copy()
-    # Freeze the same availability policy as the original benchmark, not an error-based filter.
+    # Keep the original benchmark's test cohort; never silently shrink it for a new winner.
     test_ids = set(test[ID])
     for exp in original["experiments"]:
         selected, _, _ = eligible(test, target, exp)
@@ -211,7 +312,6 @@ def evaluate_target(target, rec, cohort, cfg, df, splits, data, folder, wandb_mo
     selected = selected.sort_values(ID).reset_index(drop=True)
     require(set(selected[ID]) == set(cohort[ID]) | test_ids, "Final sample selection differs")
     require(cols == c["feature_columns"], "Feature order changed")
-    # Predeclare all train, inner-validation and test IDs before fitting.
     split = apply_training_protocol(selected, get_final_split(selected, splits,
                 validation_fraction=cfg["validation_fraction"], random_state=cfg["seed"]),
                 cleaning=c["cleaning"], target=target, validation_fraction=cfg["validation_fraction"], random_state=cfg["seed"])
@@ -226,7 +326,8 @@ def evaluate_target(target, rec, cohort, cfg, df, splits, data, folder, wandb_mo
     final_config = {**c, "job_type":"final_evaluation", "source_campaign":c["campaign"],
                     "cv_mae": rec["mae"], "test_cohort_policy":cfg["test_cohort_policy"],
                     "n_development":len(dev), "n_fit":len(fit_idx), "n_inner_validation":len(inner_idx),
-                    "n_test":len(test), "n_test_total":702}
+                    "n_test":len(test), "n_test_total":702,
+                    "reused_test": "tuning_campaigns" in cfg}
     save_json(folder / "config.json", final_config)
     print(f"{target}: fit={len(fit_idx)}, inner_validation={len(inner_idx)}, test={len(test)}/702", flush=True)
     run = None
@@ -262,7 +363,6 @@ def evaluate_target(target, rec, cohort, cfg, df, splits, data, folder, wandb_mo
                 if isinstance(v,(int,float,np.number)):
                     run.summary[f"test/{k}"] = v
             run.summary["test/coverage"] = len(test)/702
-        # Serialization failure must not erase or trigger re-evaluation of already scored predictions.
         try:
             model_file = save_model(model, c["model"], folder)
             save_json(folder / "model_status.json", {"saved":True, "file":model_file, "reload_verified":False})
@@ -291,6 +391,8 @@ def main():
     p.add_argument("--reference-root", type=Path, default=ROOT/"results/cluster")
     p.add_argument("--output", type=Path, default=ROOT/"results/final")
     p.add_argument("--wandb-mode", choices=["online","offline","disabled"], default=os.getenv("WANDB_MODE","online"))
+    p.add_argument("--allow-reused-test", action="store_true", help="Acknowledge a secondary evaluation on the previously used test set")
+    p.add_argument("--target", nargs="+", choices=["WL", "HL", "EL", "TL"], help="Evaluate only these targets; the audit still checks every trial")
     args = p.parse_args()
     cfg = read_yaml(args.config)
     require(cfg["selection_metric"] == "MAE_mean" and cfg["test_cohort_policy"] == "intersection_of_original_benchmark_eligibility", "Unknown selection or test policy")
@@ -299,6 +401,8 @@ def main():
     df, splits = load_data(data)
     ranking, winners, cohorts, hashes = audit(cfg, df, splits, data, args.tuning_root, args.reference_root)
     output = args.output.resolve()
+    if "tuning_campaigns" in cfg:
+        require(output != (ROOT/"results/final").resolve(), "Use a separate output for the revised selection; preserve historical final results")
     output.mkdir(parents=True, exist_ok=True)
     snapshot = {"config":cfg, **hashes, "winners":winners}
     if args.audit:
@@ -307,16 +411,25 @@ def main():
         print(ranking.groupby("target", sort=False).head(1).to_string(index=False))
         print("AUDIT COMPLETE — no test evaluation performed.")
         return
+    if "tuning_campaigns" in cfg:
+        require(args.allow_reused_test, "Historical test set already used; explicit --allow-reused-test is required")
+    # Never evaluate on silently changed model code. Historical winners can be
+    # reproduced from their original revision or kept as archived results.
+    requested = set(args.target or winners)
+    selected_winners = {target: rec for target, rec in winners.items() if target in requested}
+    current = current_hashes()
+    for target, rec in selected_winners.items():
+        archived = revision_hashes(rec["config"]["git_commit"])
+        require(current == archived, f"Training source differs for {target}; retain the audited archived result or reproduce the exact revision")
     require((output / "audit.json").exists(), "Run --audit and review it before --run")
     require(read_json(output / "audit.json") == snapshot, "Audit snapshot differs; stop and review")
     require(torch.cuda.is_available(), "Run final evaluation on a GPU node")
     require(not any((output / t).exists() for t in cfg["targets"]), "Final results already exist. Do not repeat test evaluation automatically.")
-    # Atomic lock prevents simultaneous final evaluations.
     with (output / "evaluation.lock").open("x", encoding="utf-8") as lock:
         lock.write(str(os.getenv("SLURM_JOB_ID", "local")))
     df = relocate_visual_paths(df, data)
     results = []
-    for target, rec in winners.items():
+    for target, rec in selected_winners.items():
         results.append(evaluate_target(target, rec, cohorts[target], cfg, df, splits, data, output / target, args.wandb_mode))
         pd.DataFrame(results).to_csv(output / "comparison.csv", index=False)
     print(pd.DataFrame(results).to_string(index=False), flush=True)
