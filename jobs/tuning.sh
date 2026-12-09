@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=ant-tuning
 #SBATCH --partition=gpu
-#SBATCH --account=cs-503
+#SBATCH --account=cs-433
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
