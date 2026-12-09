@@ -1,0 +1,65 @@
+"""Small tests for catalogue assembly; no research data or GPU required."""
+import csv
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import benchmark_catalogue as catalogue
+
+
+def entry(name, model='SVR'):
+    return {'name': name, 'model': model, 'features': 'LF', 'cleaning': 'raw'}
+
+
+class CatalogueTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / 'configs/wl_grid').mkdir(parents=True)
+        (self.root / 'results/summary').mkdir(parents=True)
+
+    def config(self, path, entries):
+        (self.root / path).write_text(yaml.safe_dump({'target': 'WL', 'experiments': entries}), encoding='utf-8')
+
+    def summary(self, names):
+        with (self.root / 'results/summary/all_results.csv').open('w', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=['target', 'stage', 'experiment'])
+            writer.writeheader()
+            writer.writerows({'target': 'WL', 'stage': 'benchmark', 'experiment': name} for name in names)
+
+    def test_merge_deduplicate_and_preserve_order(self):
+        a, b, c = entry('A'), entry('B'), entry('C', 'TabPFN')
+        self.config('configs/WL.yaml', [a, b])
+        self.config('configs/wl_grid/tabpfn.yaml', [b, c])
+        self.summary(['A', 'B', 'C'])
+        with patch.dict(catalogue.EXPECTED, {'WL': 3}):
+            result = catalogue.build_catalogue(self.root, 'WL')
+        self.assertEqual(result['experiments'], [a, b, c])
+        path = catalogue.write_wl(self.root, result)
+        self.assertEqual(catalogue.write_wl(self.root, result), path)
+        self.assertEqual(yaml.safe_load(path.read_text()), result)
+        with self.assertRaises(FileExistsError):
+            catalogue.write_wl(self.root, {'target': 'WL', 'experiments': [a]})
+
+    def test_conflict_is_rejected(self):
+        self.config('configs/WL.yaml', [entry('A')])
+        self.config('configs/wl_grid/duplicate.yaml', [entry('A', 'TabPFN')])
+        with self.assertRaisesRegex(ValueError, 'Conflicting definitions'):
+            catalogue.build_catalogue(self.root, 'WL', verify_published=False)
+
+    def test_missing_published_definition_is_rejected(self):
+        self.config('configs/WL.yaml', [entry('A')])
+        self.config('configs/wl_grid/extra.yaml', [entry('B')])
+        self.summary(['A', 'C'])
+        with patch.dict(catalogue.EXPECTED, {'WL': 2}), self.assertRaisesRegex(ValueError, 'missing='):
+            catalogue.build_catalogue(self.root, 'WL')
+
+
+if __name__ == '__main__':
+    unittest.main()

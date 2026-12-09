@@ -1,7 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=ant-training
 #SBATCH --partition=gpu
-#SBATCH --account=cs-433
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
@@ -10,16 +9,11 @@
 #SBATCH --error=logs/%x-%j.err
 
 set -euo pipefail
-cd "$SLURM_SUBMIT_DIR"
-source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
-conda activate "${ANT_CONDA_ENV:-ant-morphology}"
-export PYTHONUNBUFFERED=1
-export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
-export MKL_NUM_THREADS="$SLURM_CPUS_PER_TASK"
-export WANDB_MODE="${WANDB_MODE:-online}"
-export MPLBACKEND=Agg
+cd "${SLURM_SUBMIT_DIR:-$PWD}"
+source jobs/_common.sh
 
-TARGET="${1:?Usage: sbatch jobs/training.sh HL [--smoke] [--only experiment ...]}"
+CONFIG=$(resolve_config "${1:?Usage: sbatch jobs/training.sh TARGET_OR_CONFIG [train.py arguments]}")
 shift
+[[ -f "$CONFIG" ]] || { echo "Configuration not found: $CONFIG" >&2; exit 2; }
 nvidia-smi
-python -u scripts/train.py --config "configs/${TARGET}.yaml" "$@"
+exec python -u scripts/train.py --config "$CONFIG" --device cuda "$@"

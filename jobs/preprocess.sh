@@ -8,10 +8,8 @@
 #SBATCH --error=logs/%x-%j.err
 
 set -euo pipefail
-cd "$SLURM_SUBMIT_DIR"
-source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
-conda activate "${ANT_CONDA_ENV:-ant-morphology}"
-export PYTHONUNBUFFERED=1
+cd "${SLURM_SUBMIT_DIR:-$PWD}"
+source jobs/_common.sh
+
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
-export MPLBACKEND=Agg
-python -u scripts/preprocess.py --workers "${SLURM_CPUS_PER_TASK:-1}" "$@"
+exec python -u scripts/preprocess.py --workers "${SLURM_CPUS_PER_TASK:-1}" "$@"
