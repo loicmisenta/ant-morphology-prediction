@@ -1,61 +1,164 @@
 selection_metric: MAE_mean
-expected_trials: 207
-tuning_commit: 93100b29100dfaca9f06b464e1f6939d08fec731
+expected_trials: 264
 wandb_project: ant-morphology-prediction
 seed: 42
 validation_fraction: 0.15
 test_cohort_policy: intersection_of_original_benchmark_eligibility
 targets:
   WL:
-    expected_trials: 54
+    expected_trials: 66
     n_development: 2804
     experiment: TabPFN__EFD_SIZES__raw__tune_007
     campaign: 20261207T220040044551Z-3280207
     model: TabPFN
     features: EFD_SIZES
     cleaning: raw
-    cv_mae: 0.0967096270987522
+    cv_mae: 0.09670962709875226
     selected_params:
+      version: V3_5_FAST
       n_estimators: 2
+      device: cuda
+      random_state: 42
+      fit_mode: fit_preprocessors
+      inference_precision: auto
+      memory_saving_mode: auto
+      ignore_pretraining_limits: false
       softmax_temperature: 0.6
+      average_before_softmax: false
+      standardize: false
+      inference_config: null
+    git_commit: 93100b29100dfaca9f06b464e1f6939d08fec731
   HL:
-    expected_trials: 54
+    expected_trials: 72
     n_development: 2804
-    experiment: TabPFN__EFD_LF__raw__tune_008
-    campaign: 20261207T220719390046Z-3280213
+    experiment: TabPFN__HOG_LF__raw__tune_007
+    campaign: 20261209T065415848438Z-3284463
     model: TabPFN
-    features: EFD_LF
+    features: HOG_LF
     cleaning: raw
-    cv_mae: 0.1159207547941484
+    cv_mae: 0.11307523643959368
     selected_params:
-      n_estimators: 8
+      version: V3_5_FAST
+      n_estimators: 4
+      device: cuda
+      random_state: 42
+      fit_mode: fit_preprocessors
+      inference_precision: auto
+      memory_saving_mode: auto
+      ignore_pretraining_limits: false
       softmax_temperature: 0.6
+      average_before_softmax: false
+      standardize: false
+      inference_config: null
+    git_commit: 6afcf62f4b80c4951fcd7a0fb7ad8d0eedfbab59
   EL:
-    expected_trials: 45
+    expected_trials: 63
     n_development: 2593
     experiment: ResNet18__LF__raw__tune_010
     campaign: 20261207T223933215040Z-3280228
     model: ResNet18
     features: LF
     cleaning: raw
-    cv_mae: 0.0507586943015218
+    cv_mae: 0.05075869430152173
     selected_params:
-      batch_size: 16
+      pretrained: true
+      feature_hidden: 16
+      fusion_hidden: 64
+      dropout: 0.2
+      loss: mae
+      optimizer: adam
       learning_rate: 0.001
       backbone_lr: 0.0001
-      dropout: 0.2
-      max_epochs: 100
+      weight_decay: 0.0
+      batch_size: 16
       head_epochs: 10
+      max_epochs: 100
+      fine_tune: true
+      freeze_bn: true
       patience: 10
+      min_delta: 0.0
+      validation_fraction: 0.15
+      standardize: true
+      normalize_images: true
+      device: cuda
+      random_state: 42
+    git_commit: 93100b29100dfaca9f06b464e1f6939d08fec731
   TL:
-    expected_trials: 54
+    expected_trials: 63
     n_development: 2804
-    experiment: TabPFN__LF__raw__tune_008
-    campaign: 20261207T225734670755Z-3280235
+    experiment: TabPFN__EFD_LF__raw__tune_006
+    campaign: 20261209T065415282379Z-3284467
     model: TabPFN
-    features: LF
+    features: EFD_LF
     cleaning: raw
-    cv_mae: 0.3209810567232921
+    cv_mae: 0.3171243494216689
     selected_params:
+      version: V3_5_FAST
       n_estimators: 2
+      device: cuda
+      random_state: 42
+      fit_mode: fit_preprocessors
+      inference_precision: auto
+      memory_saving_mode: auto
+      ignore_pretraining_limits: false
       softmax_temperature: 0.6
+      average_before_softmax: false
+      standardize: false
+      inference_config: null
+    git_commit: 6afcf62f4b80c4951fcd7a0fb7ad8d0eedfbab59
+tuning_campaigns:
+  WL:
+  - campaign: 20261207T220040044551Z-3280207
+    manifest_sha256: f5137dfd01a817641104b919e27e520e8ad836f74bac0cd01ca20dc0afe3f5e9
+  - campaign: 20261207T220335476125Z-3280208
+    manifest_sha256: 47af12cf44f98d1625741663ec22754e162a00d2ad418a2cbc77a010400f7cb5
+  - campaign: 20261207T220520629392Z-3280209
+    manifest_sha256: b9d5c963bed69594b506f32161a8d9839698c69c7b7c331b02e61248aaeba59d
+  - campaign: 20261207T220628628814Z-3280210
+    manifest_sha256: 293e38bc6524e413469abb3facc910d192e21b91931e8c7252acf117edb08fa9
+  - campaign: 20261207T220704666320Z-3280211
+    manifest_sha256: 56bbae501ed5abd30997c0c1ec216e9365f7be1f55480de01da4ca9340886d42
+  - campaign: 20261209T065408872991Z-3284462
+    manifest_sha256: b29d4e0e0a0555f2fababd373c1d0dc3a27a09d321e68d815b056a5d7bb90696
+  HL:
+  - campaign: 20261207T220719390046Z-3280213
+    manifest_sha256: 50e6ea280b812855643bccee8f8097d3020848074f0de6cc52587c1d07d21a31
+  - campaign: 20261207T221010363488Z-3280216
+    manifest_sha256: 0689b303957393c1c5d473736f985f449b785627017c84aa0f68df5705364d81
+  - campaign: 20261207T221040776303Z-3280215
+    manifest_sha256: 7bb15e8ab4e8958b1f1cf7f12a7c27fa58ff4ab1208798a62004f37d934d4cac
+  - campaign: 20261207T221253383318Z-3280221
+    manifest_sha256: d218a80fa2593a765c06b03af914497f4e2b26d0437ddcad4f792e7274170a77
+  - campaign: 20261207T221450290718Z-3280222
+    manifest_sha256: 2f528dbcb7b0cbdc35bc251b090ecee4c0b4198a2482bc705e58de4a34415715
+  - campaign: 20261209T065415273324Z-3284464
+    manifest_sha256: d47b95dccb1a1e51c8731d34762537770e5135dfcfc7296c627789b5372a8d38
+  - campaign: 20261209T065415848438Z-3284463
+    manifest_sha256: 69ca4e2c3f5dd847dd7e1c1c4a1821fe663c4cc028a794017f74e08781417d53
+  EL:
+  - campaign: 20261207T223651569534Z-3280227
+    manifest_sha256: f0df2603f1f6226d62cd41b4a880d68c1a56c46d7da2cc8ca5443986f29a5cca
+  - campaign: 20261207T223933215040Z-3280228
+    manifest_sha256: db49334c1bda83fd7222c72b802db639ada0536ee7c8d1cf9b620ab6a0f0ada1
+  - campaign: 20261207T223950970200Z-3280229
+    manifest_sha256: b94c832a1e5f013b9c175dd3ae558f5a60dab7e8eeeb18f70b2153f4fe6ee9ef
+  - campaign: 20261207T224150123602Z-3280230
+    manifest_sha256: 44ed6dd76503ff0349ad670cc6b467248eb2c57e3bbf22d89241fca8b859ca56
+  - campaign: 20261209T065414838618Z-3284465
+    manifest_sha256: cf450713110d3c3a066228fc89f3cd28509d6e72b1971d08780d8c0c19a67c13
+  - campaign: 20261209T065415851315Z-3284466
+    manifest_sha256: 514281c542172934358938160f74d4b2e861acd6db79ce1f6af30813e3efe71a
+  TL:
+  - campaign: 20261207T225734670755Z-3280235
+    manifest_sha256: 2677c88e3a60fd4890897bdf181ff5755e6405776ae53290ee51c7f7736da400
+  - campaign: 20261207T230052217155Z-3280244
+    manifest_sha256: 1093abab7e1a388c785607cf0df2b583ae247d74a2714b81f0506b84d7f57fdd
+  - campaign: 20261207T230253479656Z-3280246
+    manifest_sha256: 383d9e137d83ca3a9d79148bd256c61b765439808d3d6a6995a970b9b3e6b72d
+  - campaign: 20261207T230454410772Z-3280250
+    manifest_sha256: a56c07992403cb96d3f7289f793f339ef94ad0ed0d47963bd512ec6ef81a6e06
+  - campaign: 20261207T232635081576Z-3280206
+    manifest_sha256: 0085b7a7311cf86979879cf7db33277f7f3c95f810e00baa004d4a35c39984e0
+  - campaign: 20261209T065415282379Z-3284467
+    manifest_sha256: beb87612ce5908dba474c21bf553f0ece389ad44093e70096a279bdf3c1685c8
+test_status: Historical test set previously evaluated; revised selection is CV-only.
