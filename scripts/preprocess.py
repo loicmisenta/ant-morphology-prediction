@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the historical unified morphology dataset without Jupyter.
+"""Build the historical unified morphology dataset from original images without Jupyter.
 
 Uses the same preprocessing parameters and functions as 00_preprocessing.ipynb.
 Run with --smoke first; use a new output directory for every full reproduction.
@@ -34,10 +34,15 @@ PARAMS = dict(image_size=IMAGE_SIZE, margin=MARGIN, largest_component=False,
 def arguments():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--data-root", type=Path, default=ROOT / "data",
-                   help="Root containing mor_dig.RData and processed/wl/.")
+                   help="Root containing the original dataset (or its Morphology subdirectory).")
     p.add_argument("--legacy-dir", type=Path,
-                   help="Override the directory containing historical CSVs.")
+                   help="Optional legacy mode: read existing historical intermediate CSVs instead of rebuilding.")
     p.add_argument("--rdata", type=Path, help="Override reference RData path.")
+    p.add_argument("--images", type=Path, help="Override original image root (contains original/ and mask/).")
+    p.add_argument("--scales", type=Path, default=ROOT / "extract_results", help="Directory of saved automatic scale CSVs.")
+    p.add_argument("--annotations", type=Path, help="Override WL_digitalized.txt path.")
+    p.add_argument("--reference-splits", type=Path, action="append", default=[], help="Archived partitions.csv or unified splits.csv to verify; repeatable.")
+    p.add_argument("--prepare-only", action="store_true", help="Build and validate historical metadata/partitions only; no unified features.")
     p.add_argument("--output", type=Path, help="New output directory; existing directories are refused.")
     p.add_argument("--path-root", type=Path, default=ROOT,
                    help="Base directory for relative paths in the historical CSV.")
@@ -80,20 +85,34 @@ def load_metadata(args):
     import numpy as np
     import pandas as pd
     import pyreadr
+    data = args.data_root.expanduser().resolve()
+    from prepare_metadata import build_metadata, verify_partitions
+
+    rdata = args.rdata or next((p for p in [data / "mor_dig.RData", data / "Morphology/mor_dig.RData"] if p.is_file()), None)
+    if rdata is not None:
+        rdata = rdata.expanduser().resolve()
+    if rdata is None or not rdata.is_file():
+        raise FileNotFoundError(f"Missing mor_dig.RData under {data}; use --rdata.")
+    rdata = rdata.expanduser().resolve()
+    references = [p.expanduser().resolve() for p in args.reference_splits]
+    # Automatically verify against any existing historical split files, but never require them.
+    for p in (data / "processed/wl/partitions.csv", data / "processed/unified_protocol/splits.csv"):
+        if p.is_file() and p.resolve() not in references:
+            references.append(p.resolve())
+    if args.legacy_dir is not None:
+        old = args.legacy_dir.expanduser().resolve()
+        raw = pd.read_csv(old / "dataset_preprocessing.csv", dtype={"specimen_id": str})
+        old_splits = pd.read_csv(old / "partitions.csv", dtype={"specimen_id": str})
+        verify_partitions(old_splits, references)
+    else:
+        images = args.images or rdata.parent / "images"
+        annotations = args.annotations or rdata.parent / "WL_digitalized.txt"
+        raw, old_splits = build_metadata(rdata, images.expanduser().resolve(),
+            args.scales.expanduser().resolve(), annotations.expanduser().resolve(), args.workers, references)
+    if args.prepare_only:
+        return raw, old_splits, None
     from src.training.splits import validate_splits
 
-    data = args.data_root.expanduser().resolve()
-    old = (args.legacy_dir or data / "processed/wl").expanduser().resolve()
-    rdata = args.rdata or next((p for p in [data / "mor_dig.RData", data / "Morphology/mor_dig.RData"] if p.is_file()), None)
-    files = [old / "dataset_preprocessing.csv", old / "partitions.csv"]
-    missing = [str(p) for p in files if not p.is_file()]
-    if rdata is None or not rdata.is_file():
-        missing.append(str(rdata or data / "mor_dig.RData"))
-    if missing:
-        raise FileNotFoundError("Missing historical inputs:\n" + "\n".join(missing))
-
-    raw = pd.read_csv(files[0], dtype={"specimen_id": str})
-    old_splits = pd.read_csv(files[1], dtype={"specimen_id": str})
     r = pyreadr.read_r(str(rdata))
     measurements = r["mor_dig"].reset_index(drop=True)
     ids = r["ant"]["ant"].reset_index(drop=True).astype("string").str.strip()
@@ -131,7 +150,7 @@ def load_metadata(args):
     metadata_all["scale_disagreement"] = disagreement
     metadata_all["scale_uncertain"] = uncertain
 
-    resolver = partial(resolve_source, base=args.path_root.expanduser().resolve(), mappings=args.path_map)
+    resolver = partial(resolve_source, base=args.path_root.expanduser().resolve(), mappings=args.path_map if args.legacy_dir else [])
     for column in ["image_path", "mask_path"]:
         metadata_all[column] = metadata_all[column].map(resolver)
     metadata = metadata_all.loc[~metadata_all["scale_excluded"]].copy()
@@ -304,12 +323,20 @@ def main():
     # Set native thread counts before loading NumPy/scipy in the parent or workers.
     for key in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
         os.environ[key] = "1"
-    output = (args.output or args.data_root / "processed" /
-              ("unified_protocol_smoke" if args.smoke else "unified_protocol")).expanduser().resolve()
+    require(args.legacy_dir is not None or not args.path_map, "--path-map is for --legacy-dir mode; use --images for raw data.")
+    require(not (args.prepare_only and args.smoke), "Choose --prepare-only or --smoke, not both.")
+    default_name = "metadata_reconstructed" if args.prepare_only else ("unified_protocol_smoke" if args.smoke else "unified_protocol")
+    output = (args.output or args.data_root / "processed" / default_name).expanduser().resolve()
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite {output}; choose a new --output directory.")
     print(f"Output: {output} | CPU workers: {args.workers} | Smoke: {args.smoke}", flush=True)
     metadata, metadata_all, splits = load_metadata(args)
+    if args.prepare_only:
+        output.mkdir(parents=True, exist_ok=False)
+        metadata.to_csv(output / "dataset_preprocessing.csv", index=False)
+        metadata_all.to_csv(output / "partitions.csv", index=False)
+        print(f"METADATA PREPARATION COMPLETE: {output}", flush=True)
+        return
     preview_check(metadata)
     output.mkdir(parents=True, exist_ok=False)
     features, errors = build_parallel(metadata, output, args.workers)

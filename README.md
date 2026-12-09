@@ -40,7 +40,7 @@ python scripts/preprocess.py --smoke --workers 4 --output data/processed/smoke_c
 python scripts/preprocess.py --workers 8
 ```
 
-The first command checks the preprocessing pipeline on a small development-only sample. The second produces the full historical dataset at `data/processed/unified_protocol/` if that directory does not already exist. Preprocessing is CPU-parallel; no GPU is required.
+Both commands reconstruct the historical eligibility and splits from the source data. The first extracts unified features for a small development-only sample; the second extracts them for the entire cohort into `data/processed/unified_protocol/` if that directory does not already exist. Eligibility must be checked over the full source dataset even in smoke mode. Preprocessing is CPU-parallel; no GPU is required.
 
 ### Training
 
@@ -62,23 +62,36 @@ Use `--target WL`, `HL`, `EL` or `TL` for a single measurement. No retraining is
 
 ## 1. Data preparation
 
-The dataset comprises photographs, pre-existing masks, scale metadata and reference measurements. Obtain authorized access; retain specimen IDs and the original splits. The pipeline does not generate anatomical segmentation masks.
+The original labeled dataset comprises photographs, pre-existing anatomical masks, reference measurements and manual scale annotations. Obtain authorized access to these files. The pipeline does not generate anatomical segmentation masks. Automatic scale extraction results are provided in the repository (`extract_results/scale_results_*.csv`); reuse these archived values for the published preprocessing protocol.
 
 ```text
-data/
-  mor_dig.RData                   # or Morphology/mor_dig.RData
-  processed/wl/
-    dataset_preprocessing.csv     # paths and scale metadata
-    partitions.csv               # historical split and fold assignments
+ant-morphology-prediction/
+  extract_results/
+    scale_results_*.csv         # existing automatic calibration outputs
+  data/                         # or data/Morphology/
+    mor_dig.RData
+    WL_digitalized.txt
+    images/
+      original/                 # profile JPG photographs
+      mask/                     # PNG anatomical class labels
+      vizualize/                # optional, not used for training
 ```
 
-The photographs and masks referenced in the CSV must be accessible. For relocated files, use `--path-root` for relative paths or `--path-map OLD NEW` to replace absolute path prefixes. The latter may be repeated. Other options include `--data-root`, `--legacy-dir`, `--rdata`, `--output` and `--workers`.
+No pre-generated `dataset_preprocessing.csv` or `partitions.csv` is required. The CLI first associates specimens with profile images (`_p_1`), joins the automatic and manual scales, checks historical WL eligibility, and reconstructs the 80/20 split and five development folds from sorted specimen IDs using seed 42. It then extracts the unified features and visual arrays for WL, HL, EL and TL. The automatic scale (not the manual comparison) is used for physical calibration. The old notebooks are retained for provenance; temporary legacy cropped PNG files are not written.
 
 ```bash
-python scripts/preprocess.py --workers 8 --path-map /old/image/root /new/image/root --output data/processed/reproduction
+python scripts/preprocess.py --workers 8
 ```
 
-Output:
+For data stored elsewhere, use `--data-root PATH` (or `--rdata`, `--images`, `--annotations`, `--scales` to override individual inputs). To check only the reconstructed cohort and folds without computing the unified descriptors:
+
+```bash
+python scripts/preprocess.py --prepare-only --workers 8 --output data/processed/metadata_check
+```
+
+This saves newly generated intermediate metadata and partitions in the requested directory. The expected cohort is 3,506 specimens (2,804 development and 702 test). If archived `data/processed/wl/partitions.csv` or `data/processed/unified_protocol/splits.csv` exists, every ID, split and fold is compared to it automatically. Use `--reference-splits PATH` for an archived file elsewhere (repeatable). Mismatches abort preprocessing; counts alone do not establish exact split identity. For compatibility with previously generated intermediate files, use `--legacy-dir PATH` explicitly; `--path-root` and `--path-map OLD NEW` apply to that mode.
+
+Full output:
 
 ```text
 data/processed/unified_protocol/
@@ -90,7 +103,7 @@ data/processed/unified_protocol/
   photos/
 ```
 
-Keep the notebook `notebooks/00_preprocessing.ipynb` for interactive inspection and the original preprocessing methodology. The CLI uses the same parameters and feature extraction functions and has passed a small smoke test; full numerical equivalence to the archived notebook output should be checked before substituting regenerated data. A smoke dataset is **not** a training dataset. The CLI refuses to overwrite existing output directories. For the published audit, reuse the original processed files without rewriting them: regenerated paths alone can change CSV hashes.
+The CLI ports eligibility from `notebooks/preprocessing_wl.ipynb` and retains the parameters and feature functions of `notebooks/00_preprocessing.ipynb`. The metadata reconstruction has been tested on synthetic input, but full numerical equivalence to the archived dataset must be checked on the original images before substituting regenerated data. A smoke dataset is **not** a training dataset. Existing output directories are never overwritten. For the published audit, reuse the original processed files without rewriting them: even regenerated paths can change CSV hashes.
 
 ## 2. Training
 
@@ -329,7 +342,7 @@ src/                 Preprocessing, features, models and training
 scripts/             Python entry points for the full workflow
 jobs/                Slurm CPU and GPU launchers
 notebooks/           Preprocessing, exploration and analysis
-scale_extraction/    Physical scale extraction resources
+extract_results/    Archived automatic scale extraction CSVs
 results/summary/     Published consolidated CSVs
 ```
 
