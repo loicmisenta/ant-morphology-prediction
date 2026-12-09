@@ -1,4 +1,13 @@
 seed: 42
+# Default budget for model grids supplied by src/training/registry.py.
+default_trials: 12
+# Archived full benchmarks on Izar; used by --target/--model only.
+reference_campaigns:
+  WL: 20261208T144104816005Z-3282141
+  HL: 20261207T210608415053Z-3279937
+  EL: 20261207T210608238870Z-3279938
+  TL: 20261207T211343206007Z-3279939
+# Do not reorder: historical --index values and search seeds must remain stable.
 finalists:
   WL:
     - TabPFN__EFD_SIZES__raw

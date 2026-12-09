@@ -18,4 +18,11 @@ export OMP_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export MKL_NUM_THREADS="$SLURM_CPUS_PER_TASK"
 export WANDB_MODE="${WANDB_MODE:-online}"
 export MPLBACKEND=Agg
-python -u scripts/tune.py --index "${SLURM_ARRAY_TASK_ID:?Submit as a Slurm array}" "$@"
+
+# Historical Slurm arrays keep their original index semantics.
+# A normal sbatch job forwards --target/--model (or an explicit --index).
+if [[ -n "${SLURM_ARRAY_TASK_ID:-}" ]]; then
+    python -u scripts/tune.py --index "$SLURM_ARRAY_TASK_ID" "$@"
+else
+    python -u scripts/tune.py "$@"
+fi
