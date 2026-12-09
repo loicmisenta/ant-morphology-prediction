@@ -1,22 +1,22 @@
 selection_metric: MAE_mean
-expected_trials: 264
+expected_trials: 324
 wandb_project: ant-morphology-prediction
 seed: 42
 validation_fraction: 0.15
 test_cohort_policy: intersection_of_original_benchmark_eligibility
 targets:
   WL:
-    expected_trials: 66
+    expected_trials: 126
     n_development: 2804
-    experiment: TabPFN__EFD_SIZES__raw__tune_007
-    campaign: 20261207T220040044551Z-3280207
+    experiment: TabPFN__EFD_HOG_SIZES__raw__tune_002
+    campaign: 20261209T121359833638Z-3284702
     model: TabPFN
-    features: EFD_SIZES
+    features: EFD_HOG_SIZES
     cleaning: raw
-    cv_mae: 0.09670962709875226
+    cv_mae: 0.09355782821505232
     selected_params:
       version: V3_5_FAST
-      n_estimators: 2
+      n_estimators: 8
       device: cuda
       random_state: 42
       fit_mode: fit_preprocessors
@@ -27,7 +27,7 @@ targets:
       average_before_softmax: false
       standardize: false
       inference_config: null
-    git_commit: 93100b29100dfaca9f06b464e1f6939d08fec731
+    git_commit: 8d4ef6355d1653248f129783237bbd6204b163fd
   HL:
     expected_trials: 72
     n_development: 2804
@@ -120,6 +120,18 @@ tuning_campaigns:
     manifest_sha256: 56bbae501ed5abd30997c0c1ec216e9365f7be1f55480de01da4ca9340886d42
   - campaign: 20261209T065408872991Z-3284462
     manifest_sha256: b29d4e0e0a0555f2fababd373c1d0dc3a27a09d321e68d815b056a5d7bb90696
+  - campaign: 20261209T121359833638Z-3284702
+    manifest_sha256: 656557991aa7bf6967ab5c3b8abec1c070c798029a5f895159f91f7be07930ac
+  - campaign: 20261209T122515422502Z-42671132
+    manifest_sha256: 40b3642e3e70c2ad8e34516b1f85b825fe716c4883adca31f3954f3bcd440c87
+  - campaign: 20261209T122515465956Z-42671133
+    manifest_sha256: 3499474b4cf961d8ab9b34bbfa90e3239fb81555df929d7dc90a5a5913371441
+  - campaign: 20261209T122734053771Z-3284703
+    manifest_sha256: f5aa929e9dd3476bb99dc6aa7585e79dd70bc250d1f8ad232a2740a24dc50c72
+  - campaign: 20261209T122824209224Z-3284704
+    manifest_sha256: a04f65490d060027ec3ec410c5684244977da05ba76b8fb17c0fd5902e18c205
+  - campaign: 20261209T122936042346Z-3284705
+    manifest_sha256: 865250b06433f8551d96afa3ead376d64c50548a9c7d30cb850c161b2d22b0e5
   HL:
   - campaign: 20261207T220719390046Z-3280213
     manifest_sha256: 50e6ea280b812855643bccee8f8097d3020848074f0de6cc52587c1d07d21a31
