@@ -10,7 +10,6 @@ from pyefd import elliptic_fourier_descriptors
 
 from skimage.measure import find_contours, label
 from skimage.feature import hog
-from skimage.color import rgb2gray
 from skimage.transform import resize
 from skimage.util import img_as_float32
 
@@ -180,7 +179,11 @@ def prepare_hog_image(
         if image.shape[-1] != 3:
             raise ValueError("Expected three RGB channels.")
 
-        image = rgb2gray(image)
+        # Use the scikit-image weights with fixed float32 operation order.
+        # BLAS-dependent rounding can move gradients across HOG bin edges.
+        red, green, blue = np.moveaxis(image, -1, 0)
+        image = (red * np.float32(0.2125) + green * np.float32(0.7154)
+                 + blue * np.float32(0.0721))
 
     target_h, target_w = image_size
 

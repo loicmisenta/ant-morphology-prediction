@@ -341,7 +341,7 @@ sbatch --account="$ACCOUNT" jobs/training_cpu.sh configs/WL.yaml --only SVR__LF_
 ### Training — Izar (GPU)
 
 ```bash
-sbatch --account="$ACCOUNT" jobs/training.sh configs/WL_full.yaml --only TabPFN__EFD_HOG_SIZES__raw --data "$DATA"
+sbatch --account="$ACCOUNT" --mem=40G jobs/training.sh configs/WL_full.yaml --only TabPFN__EFD_HOG_SIZES__raw --data "$DATA"
 ```
 
 The scripts also accept the legacy target shorthand, e.g. `jobs/training.sh HL`. Select a different configuration with the first argument and choose experiments using `--only`. The complete WL catalogue should be generated first. For an entire published target benchmark, select CPU and GPU experiments separately from the same catalogue so that both groups retain its common cohort. For example, on Jed:
@@ -349,10 +349,12 @@ The scripts also accept the legacy target shorthand, e.g. `jobs/training.sh HL`.
 ```bash
 python scripts/benchmark_catalogue.py --write-wl
 mapfile -t EXPERIMENTS < <(python scripts/benchmark_catalogue.py --target WL --device cpu --names)
-test "${#EXPERIMENTS[@]}" -gt 0 && sbatch --account="$ACCOUNT" jobs/training_cpu.sh configs/WL_full.yaml --only "${EXPERIMENTS[@]}" --data "$DATA" --output results/reproduction/benchmark
+test "${#EXPERIMENTS[@]}" -gt 0 && sbatch --account="$ACCOUNT" --mem=40G jobs/training_cpu.sh configs/WL_full.yaml --only "${EXPERIMENTS[@]}" --data "$DATA" --output results/reproduction/benchmark
 ```
 
 On Izar, use `--device cuda` in the catalogue command and `jobs/training.sh`. For HL, EL or TL use the respective target YAML. Resource requests can be overridden with `sbatch` options such as `--time`; a whole benchmark may require splitting into smaller jobs. Do not assume wall-clock durations are comparable between clusters.
+
+For `WL_full.yaml`, request 40 GB of host memory even with `--only`. The script computes eligibility across all 314 entries before selecting the requested experiments. On Izar the CPU runs exceeded 20 GB during this step. The CPU example above uses Jed's partition. On Izar, use the account's permitted CPU partition and QoS for CPU-only jobs.
 
 ### Tuning
 
@@ -415,6 +417,8 @@ python scripts/evaluate.py --audit --config configs/final.yaml --tuning-root res
 The audit checks the data hashes, source revisions, package versions, hyperparameters, cohorts, five-fold assignments, metrics and out-of-fold predictions. It does not train or evaluate on the test set.
 
 ### Reproduce development experiments from scratch
+
+Retraining can change the ranking of closely matched neural network trials. In a full Izar rerun, WL, HL and TL selected the published trials, while EL selected ResNet18 trial 006 instead of 010. The new EL test MAE was 0.05280 mm versus the published 0.05173 mm. Use validation scores for selection and keep the historical test results separate. To check the original predictions, use the matching archived models and the verification command in Section 6.
 
 Use a separate checkout and results root. Run the published benchmark definitions from Section 2/3. For tuning reference campaigns, train the complete corresponding active or historical target YAML in a single full campaign; a `--only` run, split CPU/GPU campaign or generated `WL_full.yaml` is not a complete reference accepted by the current tuning code. Pin the resulting reference IDs in `configs/tuning.yaml` in the separate reproduction checkout, without changing the historical experiment prefix, search spaces or seeds. Preserve data and cohort checks. Do not point published audit pins at new campaign IDs.
 

@@ -62,7 +62,11 @@ def build_catalogue(root: Path, target: str, *, verify_published=True) -> dict:
 def write_wl(root: Path, cfg: dict) -> Path:
     path = root / 'configs' / 'WL_full.yaml'
     if path.exists():
-        if yaml.safe_load(path.read_text(encoding='utf-8')) != cfg:
+        # Preserve the checked-in run order when only the grid order differs.
+        def canonical(config):
+            return {**config, 'experiments': sorted(config['experiments'], key=lambda e: e['name'])}
+
+        if canonical(read_config(path, 'WL')) != canonical(cfg):
             raise FileExistsError(f'{path} differs; review before replacing it')
     else:
         with path.open('x', encoding='utf-8') as f:

@@ -43,6 +43,10 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(result['experiments'], [a, b, c])
         path = catalogue.write_wl(self.root, result)
         self.assertEqual(catalogue.write_wl(self.root, result), path)
+        reversed_grid = {**result, 'experiments': [c, b, a]}
+        self.assertEqual(catalogue.write_wl(self.root, reversed_grid), path)
+        with self.assertRaises(FileExistsError):
+            catalogue.write_wl(self.root, {**result, 'experiments': [a, b, dict(c, params={'seed': 7})]})
         self.assertEqual(yaml.safe_load(path.read_text()), result)
         with self.assertRaises(FileExistsError):
             catalogue.write_wl(self.root, {'target': 'WL', 'experiments': [a]})
