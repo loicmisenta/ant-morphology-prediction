@@ -161,6 +161,10 @@ def main():
             "Invalid numerical tolerances")
     if args.device == "cuda":
         require(torch.cuda.is_available(), "CUDA unavailable; run inside a GPU allocation")
+        if args.verify:
+            # The archived V100 predictions used FP32 rather than TF32 convolutions.
+            torch.backends.cudnn.allow_tf32 = False
+            torch.backends.cuda.matmul.allow_tf32 = False
     data = args.data.resolve()
     config_path = args.config or (args.models / "final.yaml" if (args.models / "final.yaml").is_file() else ROOT / "configs/final.yaml")
     frozen = yaml.safe_load(config_path.read_text(encoding="utf-8"))

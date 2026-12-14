@@ -1,4 +1,9 @@
-"""Create an additive, raw-only WL benchmark plan from the frozen benchmark."""
+"""Historical generator for the original 104-entry WL benchmark only.
+
+The grid is already included. Use scripts/benchmark_catalogue.py --write-wl
+to assemble the current 314-entry WL training catalogue.
+"""
+import argparse
 from pathlib import Path
 from copy import deepcopy
 import csv
@@ -66,4 +71,8 @@ def main():
     print(f'Created {len(planned)} new configurations in {OUT}. No training submitted.')
 
 if __name__=='__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.parse_args()
+    if OUT.exists():
+        parser.error("WL grid already present. Use python scripts/benchmark_catalogue.py --write-wl")
     main()

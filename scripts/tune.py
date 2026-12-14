@@ -88,6 +88,12 @@ def selected_reference(target, original, data, reference_root, cfg):
     if Path(campaign).name != campaign or campaign in (".", ".."):
         raise ValueError(f"Invalid reference campaign: {campaign}")
     folder = reference_root / target / "full" / campaign
+    if not (folder / "manifest.json").is_file():
+        raise FileNotFoundError(
+            f"Missing reference benchmark: {folder / 'manifest.json'}. "
+            "Explicit searches (including --dry-run) require a complete benchmark. "
+            "Set --reference-root to its archive or use --list to inspect the catalogue."
+        )
     manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
     active = read_yaml(ROOT / "configs" / f"{target}.yaml")
     definition = manifest.get("config")

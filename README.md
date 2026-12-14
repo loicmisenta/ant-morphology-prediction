@@ -1,109 +1,174 @@
 # Ant Morphology Prediction
 
-Predict ant anatomical lengths from photographs and anatomical segmentation masks using geometric features, shape descriptors and machine learning. The pipeline predicts Weber's length (WL), head length (HL), eye length (EL) and total length (TL), all in millimetres. Eye length uses head-derived features and photographs because the eyes are not segmented separately.
+Predict four ant measurements in millimetres from calibrated profile photographs and segmentation masks. The targets are Weber's length (WL), head length (HL), eye length (EL) and total length (TL). EL uses head features and photographs because eyes have no separate mask.
 
-**Workflow:** Preprocessing → Training → Hyperparameter tuning → Model selection and evaluation → Inference.
+## Quick start
 
-## Installation
+**For reviewers:** the shortest check runs a five-fold SVR on 80 development specimens. The full WL run uses 2,804 development specimens and should give a mean MAE near **0.09839 mm** for this example. Both leave the 702 test specimens untouched.
 
-Python 3.10 is recommended. Clone the repository with its full Git history (required for historical audits):
+| Goal | Required inputs | Start here |
+|---|---|---|
+| Run a first model locally | Processed ZIP | Steps 1–3 below |
+| Run on Izar with fresh scratch storage | Both ZIPs for comparison, or raw only | Steps 1–2, then [Izar](#izar-from-a-clean-checkout) |
+| Regenerate features and verify them | Both ZIPs and the scale CSVs in Git | [Rebuild and compare](#rebuild-and-compare) |
+| Inspect published metrics | Git alone | [Results](#4-published-results) |
+| Audit selection or run inference | Separate campaign archives or fitted models | [Reproducibility](#5-reproducibility-and-evaluation) and [inference](#6-inference-and-analysis) |
+
+### 1. Get the code and environment
+
+Run commands from the repository root. Keep the Git history because tuning reads an earlier experiment catalogue.
 
 ```bash
 git clone -b benchmark-extension https://github.com/loicmisenta/ant-morphology-prediction.git
 cd ant-morphology-prediction
+```
+
+**Existing environment:** activate it and skip installation if it already has the required packages. For a new environment:
+
+```bash
 conda create -n ant-morphology python=3.10 pip -y
 conda activate ant-morphology
 ```
 
-| Environment | Installation |
-|---|---|
-| Local Linux/Windows CPU or Jed | `python -m pip install -r requirements-local.txt` |
-| Izar (NVIDIA V100, CUDA 12.6) | `python -m pip install -r requirements-izar.txt` |
+Install **one** variant in a new environment.
 
-For other NVIDIA GPUs, select a compatible [PyTorch build](https://pytorch.org/get-started/previous-versions/) and install `requirements.txt`. On macOS, install `requirements.txt` directly; the published final evaluation requires CUDA. The dependency files describe supported installations, not an exact lock of the historical environment. An exact historical audit requires the package versions recorded in the campaign manifests, including the PyTorch build; a CPU-only installation on Jed is not automatically identical to the archived CUDA environment.
+| Machine | Command |
+|---|---|
+| Local CPU (Linux/Windows) or Jed | `python -m pip install -r requirements-local.txt` |
+| Izar (V100, CUDA 12.6 build) | `python -m pip install -r requirements-izar.txt` |
+| macOS or another GPU | Select a compatible [PyTorch build](https://pytorch.org/get-started/previous-versions/) and install `requirements.txt` |
 
 ```bash
 python -m pip check
-python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+python -m unittest discover -s tests
 ```
 
-TabPFN and torchvision may require pretrained-weight downloads and authentication. W&B logging is optional: use `wandb login`, `--wandb-mode offline`, or `--wandb-mode disabled` for training, tuning and final evaluation.
+Check CUDA inside a GPU allocation. The example SVR runs on CPU. The quick start disables W&B. For other runs, use `--wandb-mode disabled`, `--wandb-mode offline` or sign in with `wandb login`. TabPFN and pretrained torchvision models can require additional weights or authentication. Historical audits check exact package versions against manifests.
 
-## Quick start
+### 2. Get access to the data
 
-Run the commands from the repository root. The original data and saved model artifacts require authorized access and are not included in Git. See the following sections for details.
+[Zenodo v1.0.0 · DOI 10.5281/zenodo.25185864](https://doi.org/10.5281/zenodo.25185864) has restricted files. Authorized EPFL teaching assistants can use the **Can view** link sent by email. To request access, open the DOI, provide your EPFL email and describe your evaluation role. Requests are reviewed manually.
 
-### Preprocessing
+**Already have the ZIPs?** Skip the link setup. Append `--archives "/path/to/zip-folder"` to any download command. This also works for account-only access after downloading through the Zenodo website. Keep the original filenames.
+
+**Private link:** create a local `.env` once. On Linux/macOS or Izar:
 
 ```bash
-python scripts/preprocess.py --smoke --workers 4 --output data/processed/smoke_cli
-python scripts/preprocess.py --workers 8
+umask 077
+cp -n .env.example .env
+chmod 600 .env
 ```
 
-Both commands reconstruct the historical eligibility and splits from the source data. The first extracts unified features for a small development-only sample; the second extracts them for the entire cohort into `data/processed/unified_protocol/` if that directory does not already exist. Eligibility must be checked over the full source dataset even in smoke mode. Preprocessing is CPU-parallel; no GPU is required.
+On Windows PowerShell:
 
-### Training
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Edit `.env` in the checkout where you run the downloader. Paste the entire private URL, including its token, between the quotes.
+
+```dotenv
+ZENODO_SHARE_LINK="PASTE_THE_COMPLETE_PRIVATE_URL_HERE"
+```
+
+The downloader reads this file directly. Keep the link out of Git, job scripts, logs and notebooks. Anyone holding a non-expiring link can access the files until it is revoked. The public DOI and personal API keys cannot replace the private link.
+
+### 3. Run a local check
+
+Choose one data location before starting. For a local checkout:
 
 ```bash
-python scripts/train.py --config configs/WL.yaml --only SVR__LF__raw --device cpu --wandb-mode disabled
+python scripts/download_data.py --mode local --processed
+python scripts/train.py --config configs/WL.yaml --only SVR__LF__raw --device cpu --wandb-mode disabled --smoke
 ```
 
-Choose another target, experiment or YAML to change the model. Training performs development cross-validation, not final test evaluation or deployment export.
+Expect five folds, a `comparison.csv` under `results/cluster/WL/smoke/<run>/`, and `Final test untouched.` Remove `--smoke` for the full development run. Training writes CV results. Fitted deployment bundles are produced separately.
 
-### Inference
-
-With the trusted fitted model bundle and compatible preprocessed features available:
+**External disk:** replace the download command above with one of the following. Use the same storage path for later downloads.
 
 ```bash
-python scripts/predict.py --input /path/to/features.csv --data /path/to/processed-data --models results/final --target all --device cuda
+python scripts/download_data.py --mode local --storage "D:/AntData" --processed
 ```
 
-Use `--target WL`, `HL`, `EL` or `TL` for a single measurement. No retraining is performed.
+```bash
+python scripts/download_data.py --mode local --storage "/mnt/disk/AntData" --processed
+```
+
+External and Izar installs link `data/` to the chosen private directory. Windows may use a junction. Use a fresh checkout when switching locations. The installer refuses to replace existing datasets, checks each ZIP against its pinned SHA-256, removes temporary downloads and skips previously installed archives. Allow about 10 GB for installation and additional space for regenerated data and runs.
 
 ## 1. Data preparation
 
-The original labeled dataset comprises photographs, pre-existing anatomical masks, reference measurements and manual scale annotations. Obtain authorized access to these files. The pipeline does not generate anatomical segmentation masks. Automatic scale extraction results are provided in the repository (`extract_results/scale_results_*.csv`); reuse these archived values for the published preprocessing protocol.
+| Download option | Archive | Installed location | Contents |
+|---|---|---|---|
+| `--processed` | `Morphology_processed.zip` (610 MB) | `data/processed/unified_protocol/` | Features, partitions, metadata, masks and photos as arrays |
+| `--raw` | `Morphology_raw.zip` (3.15 GB) | `data/Morphology/` | Photos, anatomical masks, measurements, annotations and supporting files |
+| `--all` (default) | Both | Both locations | Archived inputs plus a reference for verification |
 
-```text
-ant-morphology-prediction/
-  extract_results/
-    scale_results_*.csv         # existing automatic calibration outputs
-  data/                         # or data/Morphology/
-    mor_dig.RData
-    WL_digitalized.txt
-    images/
-      original/                 # profile JPG photographs
-      mask/                     # PNG anatomical class labels
-      vizualize/                # optional, not used for training
-```
+The original AntWeb photos and supplied masks are under `images/original/` and `images/mask/`. The pipeline reads `mor_dig.RData` and `WL_digitalized.txt` from the same raw root. It also accepts these files directly under `data/`. It does not generate segmentations. Training rebases archived visual paths in memory, so leave the downloaded CSVs unchanged.
 
-No pre-generated `dataset_preprocessing.csv` or `partitions.csv` is required. The CLI first associates specimens with profile images (`_p_1`), joins the automatic and manual scales, checks historical WL eligibility, and reconstructs the 80/20 split and five development folds from sorted specimen IDs using seed 42. It then extracts the unified features and visual arrays for WL, HL, EL and TL. The automatic scale (not the manual comparison) is used for physical calibration. The old notebooks are retained for provenance; temporary legacy cropped PNG files are not written.
+### Rebuild and compare
+
+For a **raw-only** local installation, run these commands in a checkout with no existing processed dataset. This uses the historical automatic calibration CSVs in `extract_results/`.
 
 ```bash
+python scripts/download_data.py --raw
 python scripts/preprocess.py --workers 8
+python scripts/train.py --config configs/WL.yaml --only SVR__LF__raw --device cpu --wandb-mode disabled
 ```
 
-For data stored elsewhere, use `--data-root PATH` (or `--rdata`, `--images`, `--annotations`, `--scales` to override individual inputs). To check only the reconstructed cohort and folds without computing the unified descriptors:
+For **comparison with the archive**, use this alternative. It also works after the local quick start. Each preprocessing run needs a new output directory.
+
+```bash
+python scripts/download_data.py --all
+python scripts/preprocess.py --workers 8 --output data/processed/rebuilt
+python scripts/compare_preprocessing.py
+python scripts/train.py --config configs/WL.yaml --data data/processed/rebuilt --only SVR__LF__raw --device cpu --wandb-mode disabled
+```
+
+The comparison aligns specimen IDs, normalizes path prefixes, checks CSV values (numeric tolerance `rtol=1e-6`, `atol=1e-8`) and compares mask and photo arrays exactly. For another location pass `--reference PATH --rebuilt PATH`. A numerical match does not imply identical CSV hashes. Use the original processed archive for historical audits.
+
+Expected checks for the v1.0.0 archive:
+
+| Output | Expected result |
+|---|---|
+| `features.csv` | 3,506 rows and 3,265 columns, including IDs, paths and quality flags |
+| `splits.csv` | Development folds of 561, 561, 561, 561 and 560 specimens, plus 702 test specimens |
+| `errors.csv` | Eight existing entries for `casent0842631` and `casent0887689` (empty head masks and related failures) |
+| `masks/` and `photos/` | 31,544 NumPy arrays in total |
+
+Keep the two specimens in the cohort. Each target uses its own eligibility rules. Investigate any differences before substituting regenerated data.
+
+### Preprocessing checks
+
+The CLI matches profile images (`_p_1`), joins automatic and manual scales, checks historical WL eligibility and reconstructs the 80/20 split and five development folds from sorted IDs (seed 42). Physical calibration uses the automatic scale. The expected cohort is 3,506 specimens (2,804 development and 702 test). If archived `processed/wl/partitions.csv` or `processed/unified_protocol/splits.csv` exists under the data root, every ID, split and fold must match. Use `--reference-splits PATH` to supply another reference.
 
 ```bash
 python scripts/preprocess.py --prepare-only --workers 8 --output data/processed/metadata_check
+python scripts/preprocess.py --smoke --workers 4 --output data/processed/smoke_cli
 ```
 
-This saves newly generated intermediate metadata and partitions in the requested directory. The expected cohort is 3,506 specimens (2,804 development and 702 test). If archived `data/processed/wl/partitions.csv` or `data/processed/unified_protocol/splits.csv` exists, every ID, split and fold is compared to it automatically. Use `--reference-splits PATH` for an archived file elsewhere (repeatable). Mismatches abort preprocessing; counts alone do not establish exact split identity. For compatibility with previously generated intermediate files, use `--legacy-dir PATH` explicitly; `--path-root` and `--path-map OLD NEW` apply to that mode.
+Both checks evaluate eligibility on the full raw dataset. The first stops after metadata and partitions. The second extracts a small sample that cannot be used for training. Override locations with `--data-root`, `--rdata`, `--images`, `--annotations` or `--scales`. Use `--legacy-dir` only for old intermediate files. The `--path-root` and `--path-map OLD NEW` options support relocated legacy data.
 
-Full output:
+### Optional scale extraction and ablation
 
-```text
-data/processed/unified_protocol/
-  features.csv
-  splits.csv
-  metadata_quality.csv
-  errors.csv
-  masks/
-  photos/
+The default preprocessing command uses the archived scale CSVs. To regenerate them from the original photographs, run the Python CLI below. Each output directory must be new. EasyOCR downloads its English recognition and detection weights on first use. On a cluster, make sure the weights are accessible to the compute node.
+
+```bash
+python scripts/extract_scales.py --smoke --output results/scales_sample
+python scripts/extract_scales.py --output results/scales_new
+python scripts/preprocess.py --scales results/scales_new --workers 8 --output data/processed/reproduction
 ```
 
-The CLI ports eligibility from `notebooks/preprocessing_wl.ipynb` and retains the parameters and feature functions of `notebooks/00_preprocessing.ipynb`. The metadata reconstruction has been tested on synthetic input, but full numerical equivalence to the archived dataset must be checked on the original images before substituting regenerated data. A smoke dataset is **not** a training dataset. Existing output directories are never overwritten. For the published audit, reuse the original processed files without rewriting them: even regenerated paths can change CSV hashes.
+Only the full extraction is suitable for preprocessing. Check `missing_report.csv` and compare the regenerated calibrations with `extract_results/` before using them as a historical reference. The extraction writes one CSV per collection. Images with unknown prefixes are listed without a calibration.
+
+For the optional ablation, compare direct OCR (A), fallback voting (B), and refined bar detection with OCR corrections (C) against `WL_digitalized.txt`:
+
+```bash
+python scripts/analyze_scales.py --smoke --output results/ablation_sample
+python scripts/analyze_scales.py --output results/ablation_new
+```
+
+This produces paired comparisons, bootstrap intervals, per-image and per-collection results, sensitivity tables and figures. Keep these outputs separate from the preprocessing inputs. Both OCR commands support `--data-root PATH`, `--device auto|cpu|cuda`, and either `--smoke` (three images) or `--limit N`. To run extraction on Izar after the setup in Section 3, use `sbatch --account="$ACCOUNT" jobs/extract_scales.sh --data-root /path/to/raw-data --output results/scales_izar`.
 
 ## 2. Training
 
@@ -118,7 +183,7 @@ The CLI ports eligibility from `notebooks/preprocessing_wl.ipynb` and retains th
 | `configs/tuning.yaml` | Search spaces, budgets and reference campaign IDs |
 | `configs/final.yaml` | Frozen published selection and campaign pins |
 
-Generate the complete WL training catalogue and list available experiments:
+The complete WL catalogue is tracked. To rebuild it from the checked-in grid and list experiments, run the following commands. The older `prepare_wl_grid.py` targets the original 104 configurations only.
 
 ```bash
 python scripts/benchmark_catalogue.py --write-wl
@@ -167,8 +232,17 @@ Use `--smoke` with a complete preprocessed dataset for a small five-fold trainin
 
 ### Hyperparameter tuning
 
+**Fresh checkout:** index 2 is the historical WL SVR with length features. It works without archived campaign directories. This example runs the baseline and one alternative with the full development cohort. Use a separate output directory for partial searches.
+
 ```bash
+python scripts/tune.py --list
 python scripts/tune.py --list --target WL
+python scripts/tune.py --index 2 --limit 2 --device cpu --wandb-mode disabled --output results/check_tuning
+```
+
+**With benchmark archives:** even an explicit `--dry-run` validates the pinned reference manifest. Restore the corresponding complete reference under `results/cluster/<target>/full/<campaign>/` or supply `--reference-root`. See [reproduction requirements](#5-reproducibility-and-evaluation).
+
+```bash
 python scripts/tune.py --target WL --model TabPFN__EFD_HOG_SIZES__raw --dry-run
 python scripts/tune.py --target WL --model TabPFN__EFD_HOG_SIZES__raw --device cuda
 ```
@@ -184,21 +258,54 @@ The tuning catalogue remains the historical per-target YAML (not the generated `
 | [Jed](https://scitas-doc.epfl.ch/supercomputers/jed/) | `academic` for students; other authorized partitions for research | CPU preprocessing and classical regressors |
 | [Izar](https://scitas-doc.epfl.ch/supercomputers/izar/) | `gpu` | TabPFN, neural networks and final evaluation/inference |
 
+### Izar from a clean checkout
+
+Use [SCITAS's Izar connection instructions](https://scitas-doc.epfl.ch/supercomputers/izar/) and SSH to `USERNAME@izar.hpc.epfl.ch`. On Izar, follow steps 1–2 above in a **new checkout**. Reuse an existing compatible environment by activating it first. Choose a new private directory on scratch so the check cannot pick up an earlier dataset.
+
+```bash
+umask 077
+mkdir -p logs
+export ACCOUNT=your-authorized-slurm-account
+export ANT_CONDA_ENV="${CONDA_PREFIX:?Activate the project environment first}"
+export CONDA_SH="$(conda info --base)/etc/profile.d/conda.sh"
+export WANDB_MODE=disabled
+STORE="$(mktemp -d "${SCRATCH:-/scratch/izar/$USER}/ant-repro.XXXXXXXX")" &&
+python scripts/download_data.py --mode izar --storage "$STORE" --all
+```
+
+If the ZIPs are already on Izar, append `--archives /path/to/zips` to the Python command. Keep the same `STORE` for retries. For a normal reusable installation, omit `--storage "$STORE"` and use the default `$SCRATCH/ant-morphology-prediction/data` (or `/scratch/izar/$USER/ant-morphology-prediction/data`).
+
+After installation, submit the check from the repository root:
+
+```bash
+sbatch --account="$ACCOUNT" jobs/reproduce_izar.sh
+squeue -u "$USER"
+```
+
+The job checks CUDA, rebuilds all features from the raw dataset using Git's scale CSVs, compares them with the processed ZIP, runs full WL SVR cross-validation, tests MaskCNN on CUDA and runs two WL tuning trials. It stops at the first failure. With `--raw` only, the archive comparison is skipped. For a fresh OCR run, follow [scale extraction](#optional-scale-extraction-and-ablation) separately. This job does not need TabPFN credentials or fitted models.
+
+Look for `Reproduction check passed` in `logs/ant-rebuild-<job_id>.out`. Check the matching `.err` on failure. Rebuilt data lives in `data/processed/rebuilt-<job_id>/` and metrics in `results/reproduction/<job_id>/`. Each submission uses new output paths. Allow extra scratch space for the rebuild.
+
+### Individual Slurm jobs
+
 Connect to `USERNAME@jed.hpc.epfl.ch` or `USERNAME@izar.hpc.epfl.ch`. From the repository root on the selected cluster:
 
 ```bash
 mkdir -p logs
 export ACCOUNT=your-authorized-slurm-account
-export DATA=/path/to/unified_protocol
+export DATA="$PWD/data/processed/unified_protocol"
+export WANDB_MODE=disabled
 ```
 
 Use the actual Slurm account assigned to you; no account is hard-coded in the job scripts. The jobs activate the `ant-morphology` Conda environment by default. Override `ANT_CONDA_ENV` or `CONDA_SH` if needed. `/scratch` is cluster-specific, so a dataset on Izar scratch must be copied to Jed or made accessible through authorized shared storage. See [SCITAS storage documentation](https://scitas-doc.epfl.ch/storage/file-system/). Keep durable copies of data, models and results outside temporary scratch.
 
 ### Preprocessing — Jed
 
+Use a raw-only installation for these commands. If you already installed the processed archive, first set `export DATA="$PWD/data/processed/rebuilt"` to protect it.
+
 ```bash
 sbatch --account="$ACCOUNT" jobs/preprocess.sh --smoke --output data/processed/smoke_jed
-sbatch --account="$ACCOUNT" --cpus-per-task=8 jobs/preprocess.sh --data-root /path/to/raw-data --output "$DATA"
+sbatch --account="$ACCOUNT" --cpus-per-task=8 jobs/preprocess.sh --output "$DATA"
 ```
 
 The number of workers defaults to the allocated CPU count. The full output directory must not exist yet. Provide path mappings if the raw image paths have changed.
@@ -227,6 +334,8 @@ On Izar, use `--device cuda` in the catalogue command and `jobs/training.sh`. Fo
 
 ### Tuning
 
+These examples require complete reference campaigns. For a clean installation use the index 2 example above.
+
 ```bash
 # Jed
 sbatch --account="$ACCOUNT" jobs/tuning_cpu.sh --target WL --model SVR__PROJECTED__raw --data "$DATA"
@@ -238,8 +347,10 @@ For an isolated reproduction add `--output` and `--reference-root`. The historic
 
 ### Inference — Izar
 
+Requires the separately supplied fitted bundle from Section 6.
+
 ```bash
-sbatch --account="$ACCOUNT" jobs/prediction.sh --input /path/to/features.csv --data /path/to/processed-data --models results/final --target all
+sbatch --account="$ACCOUNT" jobs/prediction.sh --input /path/to/features.csv --data "$DATA" --models results/final --config configs/final.yaml --target all
 ```
 
 Monitor jobs with `squeue -u "$USER"`; logs are written to `logs/`. The historical WL extension array scripts remain available. They accept `ANT_DATA` and `ANT_REFERENCE` environment overrides (the reference is the complete archived campaign directory); data and cohort hashes are checked before fitting. They require the correct array bounds from `configs/wl_grid/*.txt` and the corresponding CPU or GPU partition/resource options.
@@ -315,11 +426,19 @@ Forward the same `--data` path to every command when using a non-default dataset
 
 ## 6. Inference and analysis
 
+The two Zenodo archives and the tracked `results/final/comparison.csv` do not include model weights. After obtaining a trusted fitted bundle, run:
+
+```bash
+python scripts/predict.py --input /path/to/features.csv --data /path/to/processed-data --models results/final --config configs/final.yaml --target all --device cuda
+```
+
 A fitted model bundle includes the target subdirectories, model artifacts, their `config.json`, `model_status.json`, `complete.json` and matching frozen YAML. Load trusted serialized objects only. The current predictor supports the published TabPFN and ResNet18 models; it does not automatically deploy arbitrary CV experiments.
 
 Prediction requires a feature CSV with unique `specimen_id` values and the exact required numerical columns. EL also requires compatible `head_photo_file` arrays. Ground-truth lengths are not needed. The historical preprocessing CLI reconstructs the labeled study dataset; it is not a general raw-image inference tool. For new specimens, prepare equivalent calibrated features and visual inputs before prediction. Results are saved in timestamped directories under `results/inference/` (`predictions.csv`, `coverage.csv`).
 
-Verify the fitted models against archived predictions without retraining:
+For the published selection, always pass `--config configs/final.yaml`. Otherwise the predictor can select a different YAML shipped inside an older bundle. For example, the published WL experiment is `TabPFN__EFD_HOG_SIZES__raw__tune_002`. Its model, configuration, metrics and reference predictions must come from the same run. If verification reports a mismatch, restore the matching artifacts before proceeding.
+
+Verify the fitted models against archived predictions without retraining. Verification disables TF32 on CUDA to match V100 arithmetic. Use `--target EL` to verify just the ResNet18 model.
 
 ```bash
 sbatch --account="$ACCOUNT" jobs/prediction.sh --verify --config configs/final.yaml --models results/final --data "$DATA"

@@ -11,6 +11,8 @@ torchvision==0.22.0
 tabpfn==10.3.0
 wandb==0.25.1
 # Image preprocessing, scale extraction and data loading
+requests>=2.32,<3
+python-dotenv>=1.0,<2
 opencv-python-headless==4.11.0.86
 Pillow>=10,<13
 pyefd>=1.6,<2

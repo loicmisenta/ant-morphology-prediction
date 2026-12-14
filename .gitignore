@@ -1,5 +1,5 @@
 # Local datasets and generated preprocessing outputs
-data/*
+/data
 
 # Model checkpoints, predictions, histories, and generated figures
 results/
