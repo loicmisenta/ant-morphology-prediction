@@ -275,6 +275,28 @@ python scripts/download_data.py --mode izar --storage "$STORE" --all
 
 If the ZIPs are already on Izar, append `--archives /path/to/zips` to the Python command. Keep the same `STORE` for retries. For a normal reusable installation, omit `--storage "$STORE"` and use the default `$SCRATCH/ant-morphology-prediction/data` (or `/scratch/izar/$USER/ant-morphology-prediction/data`).
 
+#### Quick GPU check with TabPFN
+
+Use the processed data from the previous step. This optional check runs five WL folds on 80 development specimens. It fits SVR on CPU, trains MaskCNN for up to two epochs on CUDA and evaluates pretrained TabPFN V3.5 Fast on CUDA. TabPFN's `fit_preprocessors` mode prepares the context for each fold without updating the network weights. Use the full development runs for score comparisons.
+
+On a new account, sign in at [Prior Labs](https://ux.priorlabs.ai), review and accept the applicable model license under **Licenses**, then copy your own API key from [Account](https://ux.priorlabs.ai/account). The first run needs network access to download the weights. The token is separate from the Zenodo link. Keep it out of Git, scripts, command history and logs.
+
+From the same Bash session on Izar, with the environment and `ACCOUNT` set above, run:
+
+```bash
+read -rsp "Prior Labs API key: " TABPFN_TOKEN
+echo
+export TABPFN_TOKEN
+sbatch --account="$ACCOUNT" jobs/smoke_gpu.sh
+unset TABPFN_TOKEN
+```
+
+Slurm inherits the exported variable at submission. If the account already has the weights and working authentication, run just the `sbatch` line. For a local run, export the variable in the shell that launches Python and unset it afterwards. On Windows PowerShell use `$env:TABPFN_TOKEN = [System.Net.NetworkCredential]::new('', (Read-Host 'Prior Labs API key' -AsSecureString)).Password` and then `Remove-Item Env:TABPFN_TOKEN` after the run.
+
+Check `logs/ant-smoke-<job_id>.out` for `Three-model smoke check passed` and inspect the matching `.err` on failure. Results are under `results/reproduction/smoke-<job_id>/{cpu,gpu}/WL/smoke/`. If authentication fails, verify the license and key for the same account. The rebuild below works independently of this check.
+
+#### Rebuild from raw data
+
 After installation, submit the check from the repository root:
 
 ```bash
@@ -451,6 +473,21 @@ python scripts/compare_baselines.py --final results/final --output results/basel
 ```
 
 This does not refit the selected ML models. For the published report, the current baseline outputs are under `results/baselines_final/` on the experiment storage. Analysis notebooks use `results/summary/`, the final comparison CSV and, for prediction-level figures, the archived test predictions and matched baseline outputs. Copy those artifacts to the analysis machine using an authorized transfer; they are not all tracked in Git.
+
+### Reproduce the report figures
+
+Use a clean checkout with **both** Zenodo ZIPs installed (`--all`). The notebook uses processed metadata and raw images for the outlier examples. Git supplies the summary CSVs and `results/final/comparison.csv`.
+
+Authorized EPFL evaluators should request **`ant_report_data.tar.gz`** privately from the project team. This separate archive contains specimen IDs, held-out predictions and baseline results. It is not included in the Zenodo ZIPs. Keep the archive, executed notebook and generated outputs private. No fitted model download or new test evaluation is required.
+
+From the repository root, with the project environment active and its Python 3 Jupyter kernel selected:
+
+```bash
+python scripts/install_report_data.py /path/to/ant_report_data.tar.gz
+python -m jupyter nbconvert --execute --to notebook --ExecutePreprocessor.kernel_name=python3 --ExecutePreprocessor.timeout=240 --output 07_report_figures_executed notebooks/analysis/07_report_figures.ipynb
+```
+
+The installer checks the archive SHA-256 and installs only the 12 expected files. Identical files are skipped. If existing results differ, use a fresh checkout. Run the notebook on a workstation or inside a CPU allocation on Izar. Expect 14 PNG/PDF pairs under `results/analysis/report_figures/` and four CSV/LaTeX table pairs under `results/analysis/report_tables/`. The executed notebook stays separate from the source. If you see missing files, check that `ANT_REPORT_ROOT` is unset or points to this checkout.
 
 ## Repository structure
 

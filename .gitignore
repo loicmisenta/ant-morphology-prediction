@@ -39,3 +39,7 @@ wandb/
 .env
 .env.*
 !.env.example
+
+# Private evaluation inputs and local analysis drafts
+ant_report_data*.tar.gz
+notebooks/analysis/07_report_figures_old.ipynb
