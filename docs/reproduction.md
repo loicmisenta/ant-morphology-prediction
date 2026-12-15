@@ -73,7 +73,9 @@ External and Izar installs link `data/` to the chosen private directory. Windows
 |---|---|---|---|
 | `--processed` | `Morphology_processed.zip` (610 MB) | `data/processed/unified_protocol/` | Features, partitions, metadata, masks and photos as arrays |
 | `--raw` | `Morphology_raw.zip` (3.15 GB) | `data/Morphology/` | Photos, anatomical masks, measurements, annotations and supporting files |
-| `--all` (default) | Both | Both locations | Archived inputs plus a reference for verification |
+| No selection (default) | Raw and processed data | Both data locations | Inputs for training and preprocessing |
+| `--models` | `ant_trained_models.zip` (76 MB) | `data/trained_models/` | Fitted models and matching configuration |
+| `--all` | All three archives | All three locations | Data and models for training and inference |
 
 The original AntWeb photos and supplied masks are under `images/original/` and `images/mask/`. The pipeline reads `mor_dig.RData` and `WL_digitalized.txt` from the same raw root. It also accepts these files directly under `data/`. It does not generate segmentations. Training rebases archived visual paths in memory, so leave the downloaded CSVs unchanged.
 
@@ -427,17 +429,18 @@ Forward the same `--data` path to every command when using a non-default dataset
 
 ## 6. Inference and analysis
 
-The two Zenodo archives and the tracked `results/final/comparison.csv` do not include model weights. After obtaining a trusted fitted bundle, run:
+Install the fitted models from Zenodo and predict from processed inputs. On Izar, add `--mode izar` to the download command and run prediction on a GPU node.
 
 ```bash
-python scripts/predict.py --input /path/to/features.csv --data /path/to/processed-data --models results/final --config configs/final.yaml --target all --device cuda
+python scripts/download_data.py --models
+python scripts/predict.py --input /path/to/features.csv --data /path/to/processed-data --models data/trained_models --config data/trained_models/final.yaml --target all --device cuda
 ```
 
 A fitted model bundle includes the target subdirectories, model artifacts, their `config.json`, `model_status.json`, `complete.json` and matching frozen YAML. Load trusted serialized objects only. The current predictor supports the published TabPFN and ResNet18 models; it does not automatically deploy arbitrary CV experiments.
 
 Prediction requires a feature CSV with unique `specimen_id` values and the exact required numerical columns. EL also requires compatible `head_photo_file` arrays. Ground-truth lengths are not needed. The historical preprocessing CLI reconstructs the labeled study dataset; it is not a general raw-image inference tool. For new specimens, prepare equivalent calibrated features and visual inputs before prediction. Results are saved in timestamped directories under `results/inference/` (`predictions.csv`, `coverage.csv`).
 
-For the published selection, always pass `--config configs/final.yaml`. Otherwise the predictor can select a different YAML shipped inside an older bundle. For example, the published WL experiment is `TabPFN__EFD_HOG_SIZES__raw__tune_002`. Its model, configuration, metrics and reference predictions must come from the same run. If verification reports a mismatch, restore the matching artifacts before proceeding.
+The Zenodo bundle includes the same `final.yaml` as `configs/final.yaml`. Pass the matching configuration explicitly. Otherwise the predictor can select a different YAML shipped inside an older bundle. For example, the published WL experiment is `TabPFN__EFD_HOG_SIZES__raw__tune_002`. Its model, configuration, metrics and reference predictions must come from the same run. If verification reports a mismatch, restore the matching artifacts before proceeding.
 
 Verify the fitted models against archived predictions without retraining. Verification disables TF32 on CUDA to match V100 arithmetic. Use `--target EL` to verify just the ResNet18 model.
 

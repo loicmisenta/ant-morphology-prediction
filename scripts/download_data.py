@@ -11,13 +11,19 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-RECORD = "25185864"
+RECORD = "25230509"
+LINK_RECORDS = {RECORD, "25185864"}
 BASE = f"https://zenodo.org/records/{RECORD}"
 SHA256 = {
+    "models": "b9ae0cc339e9cf080d6572f394a667ad40a3160aa4df198621a96bd4a17ae299",
     "raw": "70ce8883afd3a4162c478e5f5081035cf54229da9a2e92002038c89ae47746f1",
     "processed": "27164981bde0ebc6516142bcef39c7bc7d67f484fce56cb1ffb3ef41fc4e919a",
 }
-TARGETS = {"raw": Path("Morphology"), "processed": Path("processed/unified_protocol")}
+TARGETS = {
+    "models": Path("trained_models"),
+    "raw": Path("Morphology"),
+    "processed": Path("processed/unified_protocol"),
+}
 
 
 def share_token():
@@ -34,7 +40,9 @@ def share_token():
     if (
         url.scheme != "https"
         or url.netloc != "zenodo.org"
-        or url.path.rstrip("/") not in (f"/records/{RECORD}", f"/record/{RECORD}")
+        or url.path.rstrip("/") not in {
+            f"/{prefix}/{record}" for prefix in ("record", "records") for record in LINK_RECORDS
+        }
         or len(tokens) != 1
         or not tokens[0].strip()
     ):
@@ -126,7 +134,7 @@ def verify(path, kind):
         for block in iter(lambda: source.read(4 * 1024 * 1024), b""):
             digest.update(block)
     if digest.hexdigest() != SHA256[kind]:
-        raise ValueError(f"SHA-256 mismatch for {path.name}. Expected Zenodo v1.0.0.")
+        raise ValueError(f"SHA-256 mismatch for {path.name}. Expected Zenodo record {RECORD}.")
 
 
 def install(mode, storage, archives, kinds):
@@ -150,7 +158,7 @@ def install(mode, storage, archives, kinds):
     token = share_token() if pending and archives is None else None
     storage.mkdir(mode=0o700, parents=True, exist_ok=True)
     for kind in pending:
-        name = f"Morphology_{kind}.zip"
+        name = "ant_trained_models.zip" if kind == "models" else f"Morphology_{kind}.zip"
         target = storage / TARGETS[kind]
         with tempfile.TemporaryDirectory(dir=storage, prefix=".install-") as tmp:
             stage = Path(tmp)
@@ -162,7 +170,7 @@ def install(mode, storage, archives, kinds):
                 path = archives.expanduser() / name
             print(f"Checking and extracting {name}...", flush=True)
             verify(path, kind)
-            # Only the two exact, pinned archives reach extraction.
+            # Only the pinned archives reach extraction.
             with zipfile.ZipFile(path) as z:
                 if (
                     sum(i.file_size for i in z.infolist())
@@ -193,18 +201,16 @@ def main():
         help="Use ZIPs in this directory without contacting Zenodo",
     )
     selection = parser.add_mutually_exclusive_group()
-    for kind in ("raw", "processed", "all"):
+    for kind in ("raw", "processed", "models", "all"):
         selection.add_argument(
             "--" + kind, action="store_const", dest="kind", const=kind
         )
     args = parser.parse_args()
+    kinds = [args.kind] if args.kind else ["raw", "processed"]
+    if args.kind == "all":
+        kinds = list(TARGETS)
     try:
-        install(
-            args.mode,
-            args.storage,
-            args.archives,
-            [args.kind] if args.kind in TARGETS else list(TARGETS),
-        )
+        install(args.mode, args.storage, args.archives, kinds)
     except (ValueError, OSError, zipfile.BadZipFile) as exc:
         parser.error(str(exc))
 

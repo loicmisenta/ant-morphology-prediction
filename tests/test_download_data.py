@@ -38,6 +38,18 @@ class InstallerTests(unittest.TestCase):
             mock.start()
             self.addCleanup(mock.stop)
 
+    def test_previous_version_link_and_models(self):
+        (self.repo / ".env").write_text(
+            "ZENODO_SHARE_LINK=https://zenodo.org/records/25185864?token=test-only"
+        )
+        self.assertEqual(installer.share_token(), "test-only")
+        models = self.base / "ant_trained_models.zip"
+        with zipfile.ZipFile(models, "w") as z:
+            z.writestr("final.yaml", "targets: []")
+        installer.SHA256["models"] = hashlib.sha256(models.read_bytes()).hexdigest()
+        installer.install("local", None, self.base, list(installer.TARGETS))
+        self.assertTrue((self.repo / "data/trained_models/final.yaml").is_file())
+
     def test_scratch_link_and_repeat(self):
         installer.install("izar", None, self.base, ["raw", "processed"])
         data = self.repo / "data"

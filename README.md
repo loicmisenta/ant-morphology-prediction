@@ -19,7 +19,7 @@ conda create -n ant-morphology python=3.10 pip -y
 conda activate ant-morphology
 ```
 
-**2. Get the data.** The [UNIL dataset on Zenodo](https://doi.org/10.5281/zenodo.25185864) is restricted to authorized EPFL project evaluators. Request access on Zenodo or use the private link you received. Allow about 10 GB for installation, plus space for your results.
+**2. Get the data.** The [UNIL dataset on Zenodo](https://doi.org/10.5281/zenodo.25230509) is restricted to authorized EPFL project evaluators. Request access on Zenodo or use the private link you received. Allow about 10 GB for installation, plus space for your results.
 
 Copy [.env.example](.env.example) to `.env` in the project root. On a shared Linux machine, run `chmod 600 .env` before adding the complete private link. Keep it secret.
 
@@ -82,7 +82,8 @@ sbatch --account="$ACCOUNT" jobs/reproduce_izar.sh
 |---|---|---|
 | `--raw` | Photos, masks, annotations and measurements | `data/Morphology/` |
 | `--processed` | `features.csv`, splits, metadata and image arrays | `data/processed/unified_protocol/` |
-| `--all` | Both datasets | Both locations |
+| `--models` | Fitted models and inference configuration | `data/trained_models/` |
+| `--all` | Raw data, processed inputs and fitted models | All three locations |
 
 To estimate scales directly from the photographs, see [scale extraction](docs/reproduction.md#optional-scale-extraction-and-ablation).
 
@@ -181,22 +182,22 @@ After execution or job submission, run `unset TABPFN_TOKEN` in Bash or `Remove-I
 
 ## Inference
 
-You need [processed inputs](#preprocessing) and fitted models. If you have the trusted `ant_trained_models.zip` archive, extract it into an empty folder as shown below. For WL, HL and TL, [set your TabPFN API key](#tabpfn-authentication) first.
+You need [processed inputs](#preprocessing) and fitted models. Download `ant_trained_models.zip` with the same private link. On Izar, replace `--mode local` with `--mode izar`. If you used `--all`, the models are already installed. For WL, HL and TL, [set your TabPFN API key](#tabpfn-authentication) first.
 
 ```bash
-python -m zipfile -e ant_trained_models.zip results/trained_models
+python scripts/download_data.py --mode local --models
 ```
 
 **Predict Weber’s length locally**
 
 ```bash
-python scripts/predict.py --input data/processed/unified_protocol/features.csv --data data/processed/unified_protocol --models results/trained_models --config results/trained_models/final.yaml --target WL --device cpu
+python scripts/predict.py --input data/processed/unified_protocol/features.csv --data data/processed/unified_protocol --models data/trained_models --config data/trained_models/final.yaml --target WL --device cpu
 ```
 
 **Predict all four measurements on Izar**
 
 ```bash
-sbatch --account="$ACCOUNT" jobs/prediction.sh --input data/processed/unified_protocol/features.csv --data data/processed/unified_protocol --models results/trained_models --config results/trained_models/final.yaml --target all
+sbatch --account="$ACCOUNT" jobs/prediction.sh --input data/processed/unified_protocol/features.csv --data data/processed/unified_protocol --models data/trained_models --config data/trained_models/final.yaml --target all
 ```
 
 Find `predictions.csv` and `coverage.csv` under `results/inference/<run>/`. For new specimens, provide a CSV with unique `specimen_id` values and the required numerical features. EL also needs a `head_photo_file` column pointing to the corresponding image arrays. Ground-truth lengths are optional.
