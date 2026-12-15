@@ -2,7 +2,9 @@
 
 Predict four ant measurements in millimetres from calibrated profile photographs and segmentation masks. The targets are Weber's length (WL), head length (HL), eye length (EL) and total length (TL). EL uses head features and photographs because eyes have no separate mask.
 
-[Quick start](#quick-start) · [Preprocessing](#preprocessing) · [Training](#training) · [Tuning](#tuning) · [Inference](#inference) · [Results](#results)
+We compare classical regression, tree ensembles, convolutional networks and a tabular foundation model to study how much geometry, contour shape and texture contribute to each measurement. Developed for EPFL Machine Learning (CS-433, Fall 2026) in collaboration with the University of Lausanne (UNIL).
+
+[Quick start](#quick-start) · [Preprocessing](#preprocessing) · [Training](#training) · [Tuning](#tuning) · [Inference](#inference) · [Results](#results) · [Report figures](#report-figures) · [Notebooks](#notebooks)
 
 ## Quick start
 
@@ -27,7 +29,7 @@ Copy [.env.example](.env.example) to `.env` in the project root. On a shared Lin
 ZENODO_SHARE_LINK="PASTE_THE_COMPLETE_PRIVATE_URL_HERE"
 ```
 
-If you have the original ZIP files, skip `.env` and add `--archives "/path/to/zip-folder"` to the download command.
+The script needs the full private link containing `?token=`. If you have account-based access, download the ZIPs manually, skip `.env` and add `--archives "/path/to/zip-folder"` to the download command.
 
 **3. Set up TabPFN (optional).** Both quick starts work without a TabPFN account. If you plan to use TabPFN for training, tuning or inference, sign in to [Prior Labs](https://ux.priorlabs.ai), accept the model license and get your [API key](https://ux.priorlabs.ai/account). Follow the [Bash or PowerShell instructions](#tabpfn-authentication) before your first run.
 
@@ -67,7 +69,7 @@ python scripts/download_data.py --mode izar --processed
 sbatch --account="$ACCOUNT" jobs/training.sh WL --only MaskCNN__LF__raw
 ```
 
-Find the job logs in `logs/` and the scores in `results/cluster/WL/full/<run>/comparison.csv`. To [start from raw data on Izar](docs/reproduction.md#izar-from-a-clean-checkout), replace the last two commands with the following.
+Find the job logs in `logs/` and the scores in `results/cluster/WL/full/<run>/comparison.csv`. To [start from raw data on Izar](docs/reproduction.md#izar-from-a-clean-checkout), replace the last two commands with the following. This job rebuilds features, compares them with the processed archive, trains SVR, runs a short MaskCNN example and tries two SVR settings.
 
 ```bash
 python scripts/download_data.py --mode izar --all
@@ -85,7 +87,7 @@ sbatch --account="$ACCOUNT" jobs/reproduce_izar.sh
 | `--models` | Fitted models and inference configuration | `data/trained_models/` |
 | `--all` | Raw data, processed inputs and fitted models | All three locations |
 
-To estimate scales directly from the photographs, see [scale extraction](docs/reproduction.md#optional-scale-extraction-and-ablation).
+Without a selection flag, the downloader installs raw and processed data. Use `--raw` alone to rebuild the processed directory locally. Preprocessing refuses to overwrite an existing directory. To estimate scales directly from the photographs, see [scale extraction](docs/reproduction.md#optional-scale-extraction-and-ablation).
 
 ## Training
 
@@ -141,11 +143,22 @@ sbatch --account="$ACCOUNT" jobs/training.sh EL --only ResNet18__LF__raw
 
 Open `results/cluster/<target>/full/<run>/comparison.csv`. Compare `MAE_mean` for average error in millimetres and `MAE_std` for variation across folds. Lower mean error is better.
 
+Cross-validation trains a separate model per fold. For new specimens, use the [fitted models](#inference). To fit and save a new final model after selection, follow the [final evaluation procedure](docs/reproduction.md#freeze-a-new-selection-and-evaluate-only-when-appropriate).
+
 ### Define your own experiment
 
 Copy [compare_WL.yaml](configs/examples/compare_WL.yaml), edit the second entry’s `model`, `features`, `params` and `name`, then pass your file to `--config`. To implement a new estimator, follow [Ridge](src/models/regression/ridge.py) and register it in [MODEL_REGISTRY](src/training/registry.py).
 
 ## Tuning
+
+Tuning reconstructs the common development cohort and folds from processed inputs and the experiment definitions in this repository. A source ZIP works without Git history or previous benchmark runs.
+
+**Choose a target and model.** For example, tune an SVR for head length using length and shape features.
+
+```bash
+python scripts/tune.py --list --target HL
+python scripts/tune.py --target HL --model SVR__LF__raw --device cpu --wandb-mode disabled --output results/examples/tuning
+```
 
 List the available searches, then run search 2 to compare 12 SVR configurations for Weber’s length on CPU. Select the lowest mean error across the five development folds.
 
@@ -188,6 +201,8 @@ You need [processed inputs](#preprocessing) and fitted models. Download `ant_tra
 python scripts/download_data.py --mode local --models
 ```
 
+> **Memory warning.** Predicting all 3,506 specimens at once saturated an 8 GB laptop GPU in our tests. Prefer Izar for full runs. Locally, use CPU or supply a smaller input CSV.
+
 **Predict Weber’s length locally**
 
 ```bash
@@ -202,6 +217,12 @@ sbatch --account="$ACCOUNT" jobs/prediction.sh --input data/processed/unified_pr
 
 Find `predictions.csv` and `coverage.csv` under `results/inference/<run>/`. For new specimens, provide a CSV with unique `specimen_id` values and the required numerical features. EL also needs a `head_photo_file` column pointing to the corresponding image arrays. Ground-truth lengths are optional.
 
+## Experimental protocol
+
+The fixed split assigns 2,804 of 3,506 specimens to development and 702 to testing. We compare experiments on common eligible specimens using five development folds and select by mean absolute error (MAE). The 796 development evaluations include 324 tuning trials.
+
+Evaluation requires valid inputs and a positive reference measurement. HL and TL each retain 700 test specimens. EL retains 633 because 67 additional specimens have a recorded eye length of zero. Inference can still predict those rows when their inputs are available.
+
 ## Results
 
 | Target | Selected model (features) | CV MAE (mm) | Test MAE (mm) | Test R² | Test N |
@@ -215,6 +236,31 @@ The test set was reused for WL, HL and TL after model selection on development d
 
 [All 796 development evaluations](results/summary/all_results.csv) · [Final test scores](results/final/comparison.csv) · [Selected models](configs/final.yaml) · [Reproduce the figures](docs/reproduction.md#reproduce-the-report-figures)
 
+## Report figures
+
+Install all three archives with `--all` on a fresh checkout, or add missing archives individually. [Set up TabPFN](#tabpfn-authentication). The preparation script predicts the eligible test specimens with the fitted models and fits ten simple baselines on development data. It saves new metrics separately from the published scores. Compare the regenerated MAEs with the published values in `results/report_inputs/score_comparison.csv`. Individual predictions can vary across environments. The notebook also uses tracked development results and raw photographs.
+
+On [Izar](#izar), submit the following job and wait for completion.
+
+```bash
+sbatch --account="$ACCOUNT" jobs/report.sh
+```
+
+Locally, run `python scripts/prepare_report.py --device cpu` instead. Then run all cells in [07_report_figures.ipynb](notebooks/analysis/07_report_figures.ipynb). The [report guide](docs/reproduction.md#reproduce-the-report-figures) includes a terminal command and output paths. No separate report archive is required.
+
+## Notebooks
+
+The Python scripts handle preprocessing, training, tuning and inference. The notebooks are optional unless you want to regenerate the report figures.
+
+| Directory | Purpose |
+|---|---|
+| [Analysis](notebooks/analysis/) | Target comparisons, outliers and report figures |
+| [Exploration](notebooks/exploration/) | Dataset inspection and early WL experiments |
+| [Preprocessing](notebooks/preprocessing/) | Feature engineering, scale extraction and ablation studies |
+| [Archive](archive/) | Earlier notebooks, extraction code and scale outputs |
+
+Some exploratory notebooks use intermediate files from earlier experiments. Start with the scripts above for the current workflow.
+
 ## Repository structure
 
 ```text
@@ -222,9 +268,23 @@ configs/             Experiment definitions, tuning, frozen selection
 src/                 Preprocessing, features, models and training
 scripts/             Python entry points for the full workflow
 jobs/                Slurm CPU and GPU launchers
+tests/               Automated tests
 notebooks/           Preprocessing, exploration and analysis
+archive/             Historical experiments and scale extraction
+docs/                Reproduction guide and project reference documents
 extract_results/     Archived automatic scale extraction CSVs
 results/summary/     Published consolidated CSVs
+results/final/       Published test comparison
 ```
 
 See the [detailed guide](docs/reproduction.md) for more training options, cluster commands and the full experiment protocol.
+
+## References and acknowledgements
+
+**EPFL team** — Loïc Misenta, Maryam Harakat and Nour Atwi. We thank Sébastien Ollier, Tongyi Liu and Cleo Bertelsmeier for the [UNIL morphology dataset](https://doi.org/10.5281/zenodo.25230509). Specimen photographs originate from [AntWeb](https://www.antweb.org/).
+
+- Hollmann et al. (2025), [TabPFN](https://doi.org/10.1038/s41586-024-08328-6) and the [Prior Labs implementation](https://github.com/PriorLabs/TabPFN).
+- He et al. (2016), [Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385).
+- Dalal and Triggs (2005), [Histograms of Oriented Gradients for Human Detection](https://doi.org/10.1109/CVPR.2005.177).
+- Kuhl and Giardina (1982), [Elliptic Fourier Features of a Closed Contour](https://www.sci.utah.edu/~gerig/CS7960-S2010/handouts/Kuhl-Giardina-CGIP1982.pdf).
+- Core libraries include [scikit-learn](https://scikit-learn.org/), [PyTorch](https://pytorch.org/), [torchvision](https://github.com/pytorch/vision), [OpenCV](https://opencv.org/), [scikit-image](https://scikit-image.org/), [pyefd](https://github.com/hbldh/pyefd) and [EasyOCR](https://github.com/JaidedAI/EasyOCR). See [requirements.txt](requirements.txt) for package versions.

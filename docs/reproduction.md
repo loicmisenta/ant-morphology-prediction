@@ -215,16 +215,16 @@ python scripts/tune.py --list --target WL
 python scripts/tune.py --index 2 --limit 2 --device cpu --wandb-mode disabled --output results/check_tuning
 ```
 
-**With benchmark archives:** even an explicit `--dry-run` validates the pinned reference manifest. Restore the corresponding complete reference under `results/cluster/<target>/full/<campaign>/` or supply `--reference-root`. See [reproduction requirements](#5-reproducibility-and-evaluation).
+**Choose an experiment.** The default search uses the historical benchmark definitions and supplied folds to reconstruct the common development cohort. The trainer checks that adding the tuning trials preserves the cohort before fitting. A dry run lists the plan without loading data.
 
 ```bash
 python scripts/tune.py --target WL --model TabPFN__EFD_HOG_SIZES__raw --dry-run
 python scripts/tune.py --target WL --model TabPFN__EFD_HOG_SIZES__raw --device cuda
 ```
 
-`--model` accepts exact experiment names or registered model families. Optional filters: `--features`, `--cleaning`, `--limit`, `--smoke`. The search uses the registered experiment definitions and `configs/tuning.yaml`; explicit searches require complete reference benchmark artifacts with matching data hashes. `--limit` and `--smoke` are useful for development but do not constitute full auditable tuning campaigns.
+`--model` accepts exact experiment names or registered model families. Filter with `--features` and `--cleaning`. Use `--limit` or `--smoke` for short runs. For a strict comparison against archived specimen IDs and folds, supply `--reference-root PATH` explicitly. This optional mode validates the reference campaign before fitting.
 
-The tuning catalogue remains the historical per-target YAML (not the generated `WL_full.yaml`). Registering an additional WL configuration for tuning requires careful preservation of the original experiment prefix and compatible reference manifests. Do not modify the published audit inputs merely to explore another configuration.
+Tuning uses the active per-target YAML and the checked-in historical definitions. To tune an additional WL configuration, append it to `configs/WL.yaml` while preserving the original entries.
 
 ## 3. Running on EPFL SCITAS
 
@@ -333,7 +333,7 @@ For `WL_full.yaml`, request 40 GB of host memory even with `--only`. The script 
 
 ### Tuning
 
-These examples require complete reference campaigns. For a clean installation use the index 2 example above.
+These examples need the processed data. Set `DATA` to its directory, for example `export DATA="$PWD/data/processed/unified_protocol"`.
 
 ```bash
 # Jed
@@ -342,14 +342,14 @@ sbatch --account="$ACCOUNT" jobs/tuning_cpu.sh --target WL --model SVR__PROJECTE
 sbatch --account="$ACCOUNT" jobs/tuning.sh --target WL --model TabPFN__EFD_HOG_SIZES__raw --data "$DATA"
 ```
 
-For an isolated reproduction add `--output` and `--reference-root`. The historical index-based tuning interface and array semantics are retained.
+Use `--output` to keep experiments separate. For campaigns intended for the historical audit in Section 5, include `--reference-root` with the complete benchmark references.
 
 ### Inference — Izar
 
-Requires the separately supplied fitted bundle from Section 6.
+Install the Zenodo models with `python scripts/download_data.py --mode izar --models`. Prefer Izar when predicting the full dataset. A local 8 GB GPU reached its memory limit in our tests.
 
 ```bash
-sbatch --account="$ACCOUNT" jobs/prediction.sh --input /path/to/features.csv --data "$DATA" --models results/final --config configs/final.yaml --target all
+sbatch --account="$ACCOUNT" jobs/prediction.sh --input /path/to/features.csv --data "$DATA" --models data/trained_models --config data/trained_models/final.yaml --target all
 ```
 
 Monitor jobs with `squeue -u "$USER"`; logs are written to `logs/`. The historical WL extension array scripts remain available. They accept `ANT_DATA` and `ANT_REFERENCE` environment overrides (the reference is the complete archived campaign directory); data and cohort hashes are checked before fitting. They require the correct array bounds from `configs/wl_grid/*.txt` and the corresponding CPU or GPU partition/resource options.
@@ -381,7 +381,7 @@ Summary CSVs are available in `results/summary/`; the frozen model configuration
 
 ## 5. Reproducibility and evaluation
 
-The audit compares each campaign with its committed source code. Use a full Git clone for audited campaigns, including the final selection and evaluation below. A shallow clone can fetch missing history using `git fetch --unshallow`. Runs made without Git record `git_commit: null` and cannot pass this source audit.
+Training, tuning and report generation work from a source ZIP. Only the optional historical source audit below requires Git history and archived campaign files. It compares each campaign with its committed source code. Use a full clone for that procedure.
 
 ### Audit the published selection (no retraining)
 
@@ -397,7 +397,7 @@ The audit checks the data hashes, source revisions, package versions, hyperparam
 
 Retraining can change the ranking of closely matched neural network trials. In a full Izar rerun, WL, HL and TL selected the published trials, while EL selected ResNet18 trial 006 instead of 010. The new EL test MAE was 0.05280 mm versus the published 0.05173 mm. Use validation scores for selection and keep the historical test results separate. To check the original predictions, use the matching archived models and the verification command in Section 6.
 
-Use a separate checkout and results root. Run the published benchmark definitions from Section 2/3. For tuning reference campaigns, train the complete corresponding active or historical target YAML in a single full campaign; a `--only` run, split CPU/GPU campaign or generated `WL_full.yaml` is not a complete reference accepted by the current tuning code. Pin the resulting reference IDs in `configs/tuning.yaml` in the separate reproduction checkout, without changing the historical experiment prefix, search spaces or seeds. Preserve data and cohort checks. Do not point published audit pins at new campaign IDs.
+For ordinary tuning, use [Hyperparameter tuning](#hyperparameter-tuning). The remaining steps apply to recreating the audited selection. Use a separate checkout and results root. Train each complete target configuration in a single benchmark campaign. Set the new reference IDs in `configs/tuning.yaml` in this checkout. Pass `--reference-root results/reproduction/reference --output results/reproduction/tuning` to each tuning invocation. Keep the original search spaces, eligibility rules and seeds.
 
 The original index plan comprises 207 trials. List its indices with `python scripts/tune.py --list`; submit each historical index via `--index` (or the matching Slurm array), choosing CPU/GPU resources appropriate to the corresponding model. The 117 additional trials are the following explicit selections; the reference trial is included in each search budget.
 
@@ -442,31 +442,45 @@ Prediction requires a feature CSV with unique `specimen_id` values and the exact
 
 The Zenodo bundle includes the same `final.yaml` as `configs/final.yaml`. Pass the matching configuration explicitly. Otherwise the predictor can select a different YAML shipped inside an older bundle. For example, the published WL experiment is `TabPFN__EFD_HOG_SIZES__raw__tune_002`. Its model, configuration, metrics and reference predictions must come from the same run. If verification reports a mismatch, restore the matching artifacts before proceeding.
 
-Verify the fitted models against archived predictions without retraining. Verification disables TF32 on CUDA to match V100 arithmetic. Use `--target EL` to verify just the ResNet18 model.
-
-```bash
-sbatch --account="$ACCOUNT" jobs/prediction.sh --verify --config configs/final.yaml --models results/final --data "$DATA"
-```
-
-Run matched geometric/median baseline analysis with the complete final artifacts:
-
-```bash
-python scripts/compare_baselines.py --final results/final --output results/baselines_reproduction
-```
-
-This does not refit the selected ML models. For the published report, the current baseline outputs are under `results/baselines_final/` on the experiment storage. Analysis notebooks use `results/summary/`, the final comparison CSV and, for prediction-level figures, the archived test predictions and matched baseline outputs. Copy those artifacts to the analysis machine using an authorized transfer; they are not all tracked in Git.
-
 ### Reproduce the report figures
 
-Use a clean checkout with **both** Zenodo ZIPs installed (`--all`). The notebook uses processed metadata and raw images for the outlier examples. Git supplies the summary CSVs and `results/final/comparison.csv`.
+Download the three Zenodo ZIPs with `--all`. The script reads processed features, splits and fitted models. It reconstructs eligibility from the historical definitions, runs inference on the test cohort, fits the ten baselines on development data and writes the comparison tables. The notebook uses the development summary CSVs already in Git and raw photographs for outlier examples.
 
-Authorized users can request **`ant_report_data.tar.gz`** privately from the project team. This separate archive contains specimen IDs, held-out predictions and baseline results. It is not included in the Zenodo ZIPs. Keep the archive, executed notebook and generated outputs private. No fitted model download or new test evaluation is required.
+Choose one preparation command. On Izar use the [configured shell](../README.md#izar) and wait for the job to finish. [Authenticate TabPFN](../README.md#tabpfn-authentication) first.
 
-From the repository root, with the project environment active and its Python 3 Jupyter kernel selected:
+```bash
+# Local
+python scripts/prepare_report.py --device cpu
+
+# Izar
+sbatch --account="$ACCOUNT" jobs/report.sh
+```
+
+The script prints each regenerated MAE alongside the published score and saves the differences in `score_comparison.csv`. Small differences can occur across devices and dependency versions. It writes a new `results/report_inputs/` directory and leaves `results/final/` unchanged. For another run, pass `--output PATH` and set `ANT_REPORT_INPUTS` to the absolute path of that directory before launching Jupyter.
+
+Run the notebook from the repository root on a workstation or inside a CPU allocation with the project environment active.
+
+```bash
+python -m jupyter nbconvert --execute --to notebook --ExecutePreprocessor.kernel_name=python3 --ExecutePreprocessor.timeout=240 --output-dir results/report_inputs --output 07_report_figures_executed notebooks/analysis/07_report_figures.ipynb
+```
+
+Under the input directory, expect 14 PNG/PDF pairs in `analysis/report_figures/` and four CSV/LaTeX table pairs in `analysis/report_tables/`. Keep the outputs private.
+
+### Optional comparison with original predictions
+
+The original per-specimen predictions are independent of the model ZIP. To reproduce the historical plots exactly or compare predictions row by row, request `ant_report_data.tar.gz` privately from the team. Use a fresh checkout, install the data and models, and run the following.
 
 ```bash
 python scripts/install_report_data.py /path/to/ant_report_data.tar.gz
-python -m jupyter nbconvert --execute --to notebook --ExecutePreprocessor.kernel_name=python3 --ExecutePreprocessor.timeout=240 --output 07_report_figures_executed notebooks/analysis/07_report_figures.ipynb
+python scripts/predict.py --verify --models data/trained_models --reference results/final --device cpu --target all
 ```
 
-The installer checks the archive SHA-256 and installs only the 12 expected files. Identical files are skipped. If existing results differ, use a fresh checkout. Run the notebook on a workstation or inside a CPU allocation on Izar. Expect 14 PNG/PDF pairs under `results/analysis/report_figures/` and four CSV/LaTeX table pairs under `results/analysis/report_tables/`. The executed notebook stays separate from the source. If you see missing files, check that `ANT_REPORT_ROOT` is unset or points to this checkout.
+On Izar, replace the second command with the following.
+
+```bash
+sbatch --account="$ACCOUNT" jobs/prediction.sh --verify --models data/trained_models --reference results/final --target all
+```
+
+The installer validates the original archive and places reference IDs and predictions in `results/final/<target>/`. Verification compares each prediction at absolute and relative tolerances of 0.0001. Read `results/inference/<run>/verification.csv` for maximum differences and counts outside tolerance. On a laptop RTX 4070, EL passed this check. WL, HL and TL had similar aggregate errors but some individual TabPFN predictions exceeded the tolerance. Comparing a model against its own regenerated predictions would only test repeatability.
+
+For historical figures set `ANT_REPORT_INPUTS` to the absolute path of `results/` and execute the notebook above, using `--output-dir results/analysis`. The notebook checks metrics against the matching comparison CSV in the selected input directory.

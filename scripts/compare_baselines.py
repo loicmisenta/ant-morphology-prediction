@@ -85,10 +85,18 @@ def target_results(target, df, splits, final, audit):
     winner = winner.set_index(ID).loc[test.index].reset_index()
     np.testing.assert_allclose(winner.y_true, y_test, rtol=1e-6, atol=1e-7)
     winner_metrics = check_metrics(winner, read_json(folder / "test_metrics.json"))
+    return baseline_results(target, cfg, train, test, winner, winner_metrics)
+
+
+def baseline_results(target, cfg, train, test, winner, winner_metrics):
+    """Compare the same ten baselines for archived or newly generated predictions."""
+    dev, test_ids = train.index, test.index
+    y_train = train[target].to_numpy(dtype=np.float32)
+    y_test = test[target].to_numpy(dtype=np.float32)
     winner_mae = winner_metrics["MAE"]
     rows = [{"target": target, "role": "selected_model", "experiment": cfg["experiment"],
              "model": cfg["model"], "feature_set": cfg["features"], "cleaning": cfg["cleaning"],
-             "n_development": len(dev), "n_fit": len(fit), "test_coverage": len(test_ids)/702, **winner_metrics}]
+             "n_development": len(dev), "n_fit": cfg["n_fit"], "test_coverage": len(test_ids)/702, **winner_metrics}]
     predictions = [winner[[ID, "y_true", "y_pred"]].assign(target=target, experiment=cfg["experiment"], role="selected_model")]
     paired = []
     params_records = []
@@ -143,21 +151,26 @@ def main():
         r, p, c, h = target_results(target, df, splits, args.final, audit)
         rows.extend(r); predictions.extend(p); paired.extend(c); params.extend(h)
         print(f"{target}: {len(c)} baselines validated on {EXPECTED[target][1]} test specimens", flush=True)
-    comparison = pd.DataFrame(rows)
-    paired_df = pd.DataFrame(paired)
-    all_predictions = pd.concat(predictions, ignore_index=True)
-    all_predictions["error"] = all_predictions.y_pred - all_predictions.y_true
-    all_predictions["abs_error"] = all_predictions.error.abs()
-    args.output.mkdir(parents=True, exist_ok=False)
-    comparison.to_csv(args.output/"comparison.csv", index=False)
-    paired_df.to_csv(args.output/"paired_comparison.csv", index=False)
-    all_predictions.to_csv(args.output/"test_predictions.csv", index=False)
-    (args.output/"baseline_configs.json").write_text(json.dumps(params, indent=2), encoding="utf-8")
+    comparison, paired_df = save_baselines(args.output, rows, predictions, paired, params)
     print(comparison[["target", "role", "experiment", "MAE", "RMSE", "MedianRE", "R2", "N"]].to_string(index=False))
     print("\nPaired comparison:")
     print(paired_df[["target", "baseline", "winner_MAE", "baseline_MAE", "MAE_reduction_percent"]].to_string(index=False))
     print(f"\nALL 10 BASELINES EVALUATED — saved to {args.output}")
     print("Frozen final models and predictions unchanged.")
+
+
+def save_baselines(output, rows, predictions, paired, params):
+    comparison = pd.DataFrame(rows)
+    paired_df = pd.DataFrame(paired)
+    all_predictions = pd.concat(predictions, ignore_index=True)
+    all_predictions["error"] = all_predictions.y_pred - all_predictions.y_true
+    all_predictions["abs_error"] = all_predictions.error.abs()
+    output.mkdir(parents=True, exist_ok=False)
+    comparison.to_csv(output/"comparison.csv", index=False)
+    paired_df.to_csv(output/"paired_comparison.csv", index=False)
+    all_predictions.to_csv(output/"test_predictions.csv", index=False)
+    (output/"baseline_configs.json").write_text(json.dumps(params, indent=2), encoding="utf-8")
+    return comparison, paired_df
 
 
 if __name__ == "__main__":

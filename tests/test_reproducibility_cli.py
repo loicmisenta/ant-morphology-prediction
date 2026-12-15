@@ -27,6 +27,20 @@ class CatalogueTests(unittest.TestCase):
                     self.assertEqual(len(original['experiments']), count)
                     self.assertEqual(active[:count], original['experiments'])
 
+    def test_tuning_without_campaign_archives(self):
+        for selector in (["--target", "EL", "--model", "SVR__LF__raw"], ["--index", "0"]):
+            with patch.object(sys, "argv", ["tune.py", *selector, "--limit", "1"]), \
+                    patch.object(tune, "run_experiment") as run:
+                tune.main()
+                self.assertIsNone(run.call_args.args[-2])
+                self.assertEqual(len(run.call_args.args[3]), 1)
+
+    def test_explicit_reference_requires_archive(self):
+        args = ["tune.py", "--target", "HL", "--model", "SVR__LF__raw",
+                "--reference-root", str(self.root), "--dry-run"]
+        with patch.object(sys, "argv", args), self.assertRaises(FileNotFoundError):
+            tune.main()
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

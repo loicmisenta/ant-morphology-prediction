@@ -197,7 +197,7 @@ def run_experiment(target, original, base, trials, seed, space, cohort, args):
     campaign["wandb_group"] = f"{target}-tuning-{name}"
     if not legacy:
         campaign["tuning_selection"] = {"base_experiment": name, "search_seed": seed,
-            "space": space, "reference_campaign": cohort.parent.name}
+            "space": space, "reference_campaign": cohort.parent.name if cohort else None}
     chosen = []
     for i, params in enumerate(trials):
         exp = copy.deepcopy(base)
@@ -206,7 +206,7 @@ def run_experiment(target, original, base, trials, seed, space, cohort, args):
         chosen.append(exp["name"])
     device = args.device or ("cuda" if model in GPU_MODELS else "cpu")
     # train.py intersects all original and selected-trial eligibility, then checks
-    # the exact archived IDs and folds BEFORE fitting any model.
+    # the common cohort before fitting. Archived IDs are optional.
     with tempfile.TemporaryDirectory(prefix="ant-tuning-") as tmp:
         path = Path(tmp) / "campaign.yaml"
         path.write_text(yaml.safe_dump(campaign, sort_keys=False), encoding="utf-8")
@@ -233,12 +233,12 @@ def main():
                         help="One or more exact experiment names or model families")
     parser.add_argument("--features", nargs="+", help="Filter feature sets, e.g. LF HOG_LF")
     parser.add_argument("--cleaning", choices=["raw", "clean"])
-    parser.add_argument("--dry-run", action="store_true", help="Print trial counts and validate reference manifests, without training")
+    parser.add_argument("--dry-run", action="store_true", help="Print trial counts and validate any supplied reference manifests, without training")
     parser.add_argument("--smoke", action="store_true")
     parser.add_argument("--limit", type=int, help="Limit trials per experiment, including the baseline")
     parser.add_argument("--device", choices=["cpu", "cuda"], help="Override automatic CPU/GPU selection")
     parser.add_argument("--data", type=Path, default=ROOT / "data/processed/unified_protocol")
-    parser.add_argument("--reference-root", type=Path, default=ROOT / "results/cluster")
+    parser.add_argument("--reference-root", type=Path, help="Optional archived benchmarks for strict cohort checks")
     parser.add_argument("--output", type=Path, default=ROOT / "results/tuning")
     parser.add_argument("--wandb-mode", choices=["online", "offline", "disabled"])
     args = parser.parse_args()
@@ -254,6 +254,7 @@ def main():
         for index, (target, name) in enumerate(tasks):
             print(f"{index:02d}  {target}  {name}")
         return
+    cohort = None
     if args.target:
         target = args.target
         original, experiments = catalogue(target)
@@ -269,20 +270,22 @@ def main():
             return
         if not args.models:
             parser.error("Specify --model (or use --list to see available experiments)")
-        cohort = selected_reference(target, original, args.data.resolve(), args.reference_root.resolve(), cfg)
+        if args.reference_root is not None:
+            cohort = selected_reference(target, original, args.data.resolve(), args.reference_root.resolve(), cfg)
     else:
         if args.index is None or not 0 <= args.index < len(tasks):
             parser.error(f"Use --target and --model, or legacy --index between 0 and {len(tasks) - 1}")
         target, name = tasks[args.index]
         original, _ = catalogue(target)
         bases = [next(e for e in original["experiments"] if e["name"] == name)]
-        cohort = reference_cohort(target, original, args.data.resolve(), args.reference_root.resolve())
+        if args.reference_root is not None:
+            cohort = reference_cohort(target, original, args.data.resolve(), args.reference_root.resolve())
     # Resolve every requested search before starting the first training run.
     prepared = [(base, *prepare_trials(cfg, target, base, args)) for base in bases]
     for base, trials, seed, _ in prepared:
         device = args.device or ("cuda" if base["model"] in GPU_MODELS else "cpu")
         print(f"PLAN {target} / {base['name']}: {len(trials)} trials, device={device}, search_seed={seed}")
-    print(f"Total: {sum(len(trials) for _, trials, _, _ in prepared)} trials; reference={cohort}", flush=True)
+    print(f"Total: {sum(len(trials) for _, trials, _, _ in prepared)} trials; reference={cohort or 'rebuild from processed data'}", flush=True)
     if args.dry_run:
         return
     for base, trials, seed, space in prepared:

@@ -149,14 +149,17 @@ def main():
     mode.add_argument("--input", type=Path, help="Preprocessed features CSV; reference lengths not required")
     parser.add_argument("--data", type=Path, default=ROOT / "data/processed/unified_protocol",
                         help="Root containing arrays (and features/splits in verification mode)")
-    parser.add_argument("--models", type=Path, default=ROOT / "results/final")
+    parser.add_argument("--models", type=Path, default=ROOT / "data/trained_models")
     parser.add_argument("--config", type=Path, default=None, help="Frozen selection YAML; defaults to final.yaml inside --models, then configs/final.yaml")
     parser.add_argument("--target", choices=(*TARGETS, "all"), default="all")
     parser.add_argument("--device", choices=("cuda", "cpu"), default="cuda")
+    parser.add_argument("--reference", type=Path, help="Independent TARGET/test_predictions.csv and test_ids.csv for --verify")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--atol", type=float, default=1e-4)
     parser.add_argument("--rtol", type=float, default=1e-4)
     args = parser.parse_args()
+    if args.reference and not args.verify:
+        parser.error("--reference requires --verify")
     require(np.isfinite([args.atol, args.rtol]).all() and min(args.atol, args.rtol) >= 0,
             "Invalid numerical tolerances")
     if args.device == "cuda":
@@ -176,6 +179,15 @@ def main():
     # Never write into the frozen evaluation directory or overwrite previous reports.
     model_root = args.models.resolve()
     require(out != model_root and model_root not in out.parents, "Choose an output outside final results")
+    reference = args.reference or args.models
+    if args.verify:
+        missing = [reference / t / name for t in targets
+                   for name in ("test_ids.csv", "test_predictions.csv")
+                   if not (reference / t / name).is_file()]
+        if missing:
+            parser.error(f"Missing reference file {missing[0]}. Pass --reference results/final "
+                         "after installing the original report archive. For regenerated scores, "
+                         "run scripts/prepare_report.py instead.")
     out.mkdir(parents=True, exist_ok=False)
     report = []
     predictions = df[[ID]].copy()
@@ -186,7 +198,7 @@ def main():
             cfg = config_for(folder, target, frozen)
             model = load_model(folder, cfg, args.device)
             if args.verify:
-                row = verify(target, folder, cfg, model, df, data, args.atol, args.rtol)
+                row = verify(target, reference / target, cfg, model, df, data, args.atol, args.rtol)
                 print(f"{target}: {'PASS' if row['passed'] else 'FAIL'} | N={row['n']} | max difference={row['max_abs_difference_mm']:.8g} mm", flush=True)
             else:
                 values, valid = predict_rows(model, df, cfg, data)

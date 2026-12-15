@@ -183,6 +183,11 @@ def main():
         raise RuntimeError("Common cohort does not contain all five folds.")
     if target == "WL" and len(common) != len(dev):
         raise ValueError("WL must retain the full 2804-specimen development cohort.")
+    if cfg.get("job_type") in ("tuning", "tuning_selected"):
+        # The original catalogue fixes eligibility independently of trial selection.
+        base_sets = [set(available[e["name"]][0][ID]) for e in experiments if "trial" not in e]
+        if not base_sets or set.intersection(*base_sets) != common_ids:
+            raise ValueError("Tuning trials changed the benchmark cohort.")
     full_common_n = len(common)
     if args.expected_cohort is not None:
         reference = pd.read_csv(args.expected_cohort, dtype={ID: str})[[ID, "fold"]]
