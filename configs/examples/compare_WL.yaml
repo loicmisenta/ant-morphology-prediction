@@ -1,0 +1,19 @@
+target: WL
+wandb_project: ant-morphology-prediction
+experiments:
+  # Reference from configs/WL.yaml. Keep this entry fixed for comparison.
+  - name: SVR__LF__raw
+    model: SVR
+    features: LF
+    cleaning: raw
+    params:
+      C: 100.0
+      gamma: 0.01
+      epsilon: 0.01
+  # Change the candidate while keeping the target, inputs and folds fixed.
+  - name: Ridge__LF__raw__alpha10
+    model: Ridge
+    features: LF
+    cleaning: raw
+    params:
+      alpha: 10.0

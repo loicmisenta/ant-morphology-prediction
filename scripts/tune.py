@@ -113,14 +113,8 @@ def selected_reference(target, original, data, reference_root, cfg):
 
 
 def historical_config(target):
-    """Immutable eligibility policy, from the original tuning revision.
-
-    The active target YAML is the sole experiment catalogue; the Git revision
-    is consulted only to preserve the historical cohort and audit old manifests.
-    """
-    raw = subprocess.check_output(["git", "show",
-        f"93100b29100dfaca9f06b464e1f6939d08fec731:configs/{target}.yaml"], cwd=ROOT)
-    return yaml.safe_load(raw.decode("utf-8"))
+    """Use the original eligibility definitions even in a source archive."""
+    return read_yaml(ROOT / "configs" / "historical" / f"{target}.yaml")
 
 
 def catalogue(target):

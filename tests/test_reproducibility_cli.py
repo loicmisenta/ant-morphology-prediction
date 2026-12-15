@@ -10,6 +10,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import benchmark_catalogue as catalogue
+import tune
 
 
 def entry(name, model='SVR'):
@@ -17,6 +18,15 @@ def entry(name, model='SVR'):
 
 
 class CatalogueTests(unittest.TestCase):
+    def test_tuning_catalogues_without_git(self):
+        with patch.object(tune.subprocess, 'check_output', side_effect=FileNotFoundError):
+            for target, count in {'WL': 22, 'HL': 19, 'EL': 17, 'TL': 17}.items():
+                with self.subTest(target=target):
+                    original, active = tune.catalogue(target)
+                    self.assertEqual(original['target'], target)
+                    self.assertEqual(len(original['experiments']), count)
+                    self.assertEqual(active[:count], original['experiments'])
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

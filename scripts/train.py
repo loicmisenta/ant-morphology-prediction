@@ -29,6 +29,19 @@ ID = "specimen_id"
 SEED = 42
 
 
+def source_revision():
+    """Record provenance when available, without inheriting a parent repo's HEAD."""
+    if not (ROOT / ".git").exists():
+        return None
+    try:
+        return subprocess.check_output(
+            ["git", "rev-parse", "--verify", "HEAD"], cwd=ROOT,
+            stderr=subprocess.DEVNULL, text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True, type=Path)
@@ -202,7 +215,7 @@ def main():
             packages[package] = version(package)
         except PackageNotFoundError:
             packages[package] = None
-    commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    commit = source_revision()
     manifest = {"target": target, "config": cfg, "requested": sorted(requested), "seed": SEED,
                 "smoke": args.smoke, "device": device, "git_commit": commit,
                 "packages": packages, "same_training_rows": False, "validation_fraction": 0.15,

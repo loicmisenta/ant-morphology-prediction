@@ -1,0 +1,89 @@
+target: EL
+wandb_project: ant-morphology-prediction
+experiments:
+- name: Median__SIZES__raw
+  model: Median
+  features: SIZES
+  cleaning: raw
+- name: RidgeLogLog__SIZES__raw
+  model: Ridge
+  features: SIZES
+  cleaning: raw
+  params:
+    log_log: true
+    alpha: 1.0
+- name: RidgeLogLog__LF__raw
+  model: Ridge
+  features: LF
+  cleaning: raw
+  params:
+    log_log: true
+    alpha: 1.0
+- name: Ridge__LF__raw
+  model: Ridge
+  features: LF
+  cleaning: raw
+- name: SVR__L__raw
+  model: SVR
+  features: L
+  cleaning: raw
+- name: SVR__LF__raw
+  model: SVR
+  features: LF
+  cleaning: raw
+- name: ExtraTrees__LF__raw
+  model: ExtraTrees
+  features: LF
+  cleaning: raw
+- name: RandomForest__LF__raw
+  model: RandomForest
+  features: LF
+  cleaning: raw
+- name: MLP__SIZES__raw
+  model: MLP
+  features: SIZES
+  cleaning: raw
+- name: MLP__LF__raw
+  model: MLP
+  features: LF
+  cleaning: raw
+- name: MaskCNN__SIZES__raw
+  model: MaskCNN
+  features: SIZES
+  cleaning: raw
+- name: MaskCNN__LF__raw
+  model: MaskCNN
+  features: LF
+  cleaning: raw
+- name: ResNet18__LF__raw
+  model: ResNet18
+  features: LF
+  cleaning: raw
+- name: TabPFN__SIZES__raw
+  model: TabPFN
+  features: SIZES
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__LF__raw
+  model: TabPFN
+  features: LF
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__EFD_SIZES__raw
+  model: TabPFN
+  features: EFD_SIZES
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
+- name: TabPFN__EFD_LF__raw
+  model: TabPFN
+  features: EFD_LF
+  cleaning: raw
+  params:
+    version: V3_5_FAST
+    n_estimators: 4
