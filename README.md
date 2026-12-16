@@ -232,7 +232,7 @@ Evaluation requires valid inputs and a positive reference measurement. HL and TL
 | EL | ResNet18 (LF + head photo) | 0.050759 | 0.051733 | 0.7923 | 633 |
 | TL | TabPFN (EFD_LF) | 0.317124 | 0.307339 | 0.9407 | 700 |
 
-The test set was reused for WL, HL and TL after model selection on development data. These scores describe performance on this dataset.
+Following an initial test evaluation, the benchmark was extended to cover missing model–feature combinations. All model selection and hyperparameter tuning decisions were based exclusively on development cross-validation, independently of test performance. The revised WL, HL and TL models were evaluated on the same historical test partition.
 
 [All 796 development evaluations](results/summary/all_results.csv) · [Final test scores](results/final/comparison.csv) · [Selected models](configs/final.yaml) · [Reproduce the figures](docs/reproduction.md#reproduce-the-report-figures)
 
