@@ -75,7 +75,8 @@ External and Izar installs link `data/` to the chosen private directory. Windows
 | `--raw` | `Morphology_raw.zip` (3.15 GB) | `data/Morphology/` | Photos, anatomical masks, measurements, annotations and supporting files |
 | No selection (default) | Raw and processed data | Both data locations | Inputs for training and preprocessing |
 | `--models` | `ant_trained_models.zip` (76 MB) | `data/trained_models/` | Fitted models and matching configuration |
-| `--all` | All three archives | All three locations | Data and models for training and inference |
+| `--artifacts` | `ant_experiment_artifacts.zip` (26 MB) | `data/experiment_artifacts/` | Historical benchmark references, tuning trials, test predictions and baselines |
+| `--all` | All available archives | Corresponding locations | Data, models and optional historical files |
 
 The original AntWeb photos and supplied masks are under `images/original/` and `images/mask/`. The pipeline reads `mor_dig.RData` and `WL_digitalized.txt` from the same raw root. It also accepts these files directly under `data/`. It does not generate segmentations. Training rebases archived visual paths in memory, so leave the downloaded CSVs unchanged.
 
@@ -385,11 +386,15 @@ Training, tuning and report generation work from a source ZIP. Only the optional
 
 ### Audit the published selection (no retraining)
 
-The original data, complete archived benchmark references, all 324 tuning trials and their manifests, predictions and fold-level scores are necessary. Obtain these artifacts separately; summary CSVs are insufficient. Preserve the full Git history and the exact package versions recorded in each manifest. Restore the pinned benchmark directories under `results/cluster/` and the 31 pinned tuning campaign directories under one common root, for example `results/tuning_combined/` (original directories or symlinks to them). The campaign names and manifest hashes are recorded in `configs/final.yaml` and `configs/tuning.yaml`.
+Use a full Git clone and the Izar environment from `requirements-izar.txt`. This check compares package versions, including the CUDA build, with the original manifests. Use the processed ZIP from Zenodo. Regenerated input files can have different hashes.
 
 ```bash
-python scripts/evaluate.py --audit --config configs/final.yaml --tuning-root results/tuning_combined --output results/audit_check
+python scripts/download_data.py --mode izar --processed
+python scripts/download_data.py --mode izar --artifacts
+python scripts/evaluate.py --audit --artifacts data/experiment_artifacts
 ```
+
+If the latest Zenodo version does not yet contain `ant_experiment_artifacts.zip`, request the private ZIP from the team. Replace the second command with `python scripts/download_data.py --mode izar --artifacts --archives "/path/to/zip-folder"`. For local installation use `--mode local`. The archive includes the four benchmark references under `cluster/` and 31 tuning campaigns under `tuning_combined/`. The audit writes `results/audit_check/tuning_audit.csv` and `audit.json`. The published comparison remains unchanged.
 
 The audit checks the data hashes, source revisions, package versions, hyperparameters, cohorts, five-fold assignments, metrics and out-of-fold predictions. It does not train or evaluate on the test set.
 
@@ -444,7 +449,7 @@ The Zenodo bundle includes the same `final.yaml` as `configs/final.yaml`. Pass t
 
 ### Reproduce the report figures
 
-Download the three Zenodo ZIPs with `--all`. The script reads processed features, splits and fitted models. It reconstructs eligibility from the historical definitions, runs inference on the test cohort, fits the ten baselines on development data and writes the comparison tables. The notebook uses the development summary CSVs already in Git and raw photographs for outlier examples.
+Use `--all` to install the raw, processed and model archives. Regeneration works without the optional historical files. The script reads processed features, splits and fitted models. It reconstructs eligibility from the historical definitions, runs inference on the test cohort, fits the ten baselines on development data and writes the comparison tables. The notebook uses the development summary CSVs already in Git and raw photographs for outlier examples.
 
 Choose one preparation command. On Izar use the [configured shell](../README.md#izar) and wait for the job to finish. [Authenticate TabPFN](../README.md#tabpfn-authentication) first.
 
@@ -468,19 +473,18 @@ Under the input directory, expect 14 PNG/PDF pairs in `analysis/report_figures/`
 
 ### Optional comparison with original predictions
 
-The original per-specimen predictions are independent of the model ZIP. To reproduce the historical plots exactly or compare predictions row by row, request `ant_report_data.tar.gz` privately from the team. Use a fresh checkout, install the data and models, and run the following.
+Install `--processed`, `--models` and [`--artifacts`](#audit-the-published-selection-no-retraining). The model files in `data/trained_models/` and the original predictions in `data/experiment_artifacts/final/` are loaded separately. Select one command for your environment.
 
 ```bash
-python scripts/install_report_data.py /path/to/ant_report_data.tar.gz
-python scripts/predict.py --verify --models data/trained_models --reference results/final --device cpu --target all
+# Local CPU
+python scripts/predict.py --verify --device cpu --target all
+
+# Izar
+sbatch --account="$ACCOUNT" jobs/prediction.sh --verify --target all
 ```
 
-On Izar, replace the second command with the following.
+To use the legacy `ant_report_data.tar.gz` instead, install it with `python scripts/install_report_data.py /path/to/ant_report_data.tar.gz` and pass `--reference results/final` to the prediction command.
 
-```bash
-sbatch --account="$ACCOUNT" jobs/prediction.sh --verify --models data/trained_models --reference results/final --target all
-```
+Verification compares each prediction at absolute and relative tolerances of 0.0001. Read `results/inference/<run>/verification.csv` for maximum differences and counts outside tolerance. On a laptop RTX 4070, EL passed this check. WL, HL and TL had similar aggregate errors but some individual TabPFN predictions exceeded the tolerance. Comparing a model against its own regenerated predictions would only test repeatability.
 
-The installer validates the original archive and places reference IDs and predictions in `results/final/<target>/`. Verification compares each prediction at absolute and relative tolerances of 0.0001. Read `results/inference/<run>/verification.csv` for maximum differences and counts outside tolerance. On a laptop RTX 4070, EL passed this check. WL, HL and TL had similar aggregate errors but some individual TabPFN predictions exceeded the tolerance. Comparing a model against its own regenerated predictions would only test repeatability.
-
-For historical figures set `ANT_REPORT_INPUTS` to the absolute path of `results/` and execute the notebook above, using `--output-dir results/analysis`. The notebook checks metrics against the matching comparison CSV in the selected input directory.
+For figures based on the original predictions, set `ANT_REPORT_INPUTS` to the absolute path of `data/experiment_artifacts/` (or `results/` for the legacy archive) before launching Jupyter. For example, from the repository root in Bash, run `export ANT_REPORT_INPUTS="$PWD/data/experiment_artifacts"`. Execute the notebook above using `--output-dir results/analysis`. Figures and tables are saved under `$ANT_REPORT_INPUTS/analysis/`. Unset the variable to return to regenerated inputs.

@@ -387,13 +387,25 @@ def main():
     mode.add_argument("--run", action="store_true")
     p.add_argument("--config", type=Path, default=ROOT/"configs/final.yaml")
     p.add_argument("--data", type=Path, default=ROOT/"data/processed/unified_protocol")
-    p.add_argument("--tuning-root", type=Path, default=ROOT/"results/tuning")
-    p.add_argument("--reference-root", type=Path, default=ROOT/"results/cluster")
-    p.add_argument("--output", type=Path, default=ROOT/"results/final")
+    p.add_argument("--artifacts", type=Path, help="Directory containing cluster/ and tuning_combined/")
+    p.add_argument("--tuning-root", type=Path)
+    p.add_argument("--reference-root", type=Path)
+    p.add_argument("--output", type=Path)
     p.add_argument("--wandb-mode", choices=["online","offline","disabled"], default=os.getenv("WANDB_MODE","online"))
     p.add_argument("--allow-reused-test", action="store_true", help="Acknowledge a secondary evaluation on the previously used test set")
     p.add_argument("--target", nargs="+", choices=["WL", "HL", "EL", "TL"], help="Evaluate only these targets; the audit still checks every trial")
     args = p.parse_args()
+    if args.artifacts and (args.tuning_root or args.reference_root):
+        p.error("Use --artifacts or individual campaign roots.")
+    if args.artifacts:
+        args.tuning_root = args.artifacts / "tuning_combined"
+        args.reference_root = args.artifacts / "cluster"
+        if not args.tuning_root.is_dir() or not args.reference_root.is_dir():
+            p.error("Install the historical archive with scripts/download_data.py --artifacts first.")
+    else:
+        args.tuning_root = args.tuning_root or ROOT / "results/tuning"
+        args.reference_root = args.reference_root or ROOT / "results/cluster"
+    args.output = args.output or ROOT / ("results/audit_check" if args.artifacts else "results/final")
     cfg = read_yaml(args.config)
     require(cfg["selection_metric"] == "MAE_mean" and cfg["test_cohort_policy"] == "intersection_of_original_benchmark_eligibility", "Unknown selection or test policy")
     require(set(cfg["targets"]) == {"WL","HL","EL","TL"}, "Expected four targets")

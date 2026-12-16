@@ -47,8 +47,44 @@ class InstallerTests(unittest.TestCase):
         with zipfile.ZipFile(models, "w") as z:
             z.writestr("final.yaml", "targets: []")
         installer.SHA256["models"] = hashlib.sha256(models.read_bytes()).hexdigest()
+        archive = self.base / installer.ARTIFACTS
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("final/comparison.csv", "target,MAE")
+        installer.SHA256["artifacts"] = hashlib.sha256(archive.read_bytes()).hexdigest()
         installer.install("local", None, self.base, list(installer.TARGETS))
         self.assertTrue((self.repo / "data/trained_models/final.yaml").is_file())
+        self.assertTrue((self.repo / "data/experiment_artifacts/final/comparison.csv").is_file())
+        installer.install("local", None, None, ["artifacts"])
+
+    def test_missing_artifacts(self):
+        installer.install("local", None, self.base, ["processed", "artifacts"])
+        with self.assertRaisesRegex(ValueError, "unavailable"):
+            installer.install("local", None, self.base, ["artifacts"])
+
+    @patch.object(installer, "latest_record", return_value="99999999")
+    @patch.object(installer, "download")
+    def test_original_link_downloads_new_artifact_record(self, download, latest):
+        os.environ["ZENODO_SHARE_LINK"] = f"{installer.BASE}?token=test-only"
+        archive = self.base / installer.ARTIFACTS
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("cluster/example", "reference")
+        installer.SHA256["artifacts"] = hashlib.sha256(archive.read_bytes()).hexdigest()
+        download.side_effect = lambda dest, token, record: dest.write_bytes(archive.read_bytes())
+        installer.install("izar", None, None, ["artifacts"])
+        self.assertEqual(download.call_args.args[1:], ("test-only", latest.return_value))
+        self.assertTrue((self.repo / "data/experiment_artifacts/cluster/example").is_file())
+
+    @patch("requests.get")
+    def test_latest_version_must_belong_to_dataset(self, get):
+        installer.latest_record.cache_clear()
+        self.addCleanup(installer.latest_record.cache_clear)
+        get.return_value.json.return_value = {"id": 123, "conceptrecid": "wrong"}
+        with self.assertRaises(ValueError):
+            installer.latest_record()
+        get.return_value.json.return_value = {"id": 123, "conceptrecid": "25185863"}
+        self.assertEqual(installer.latest_record(), "123")
+        os.environ["ZENODO_SHARE_LINK"] = "https://zenodo.org/records/123?token=test-only"
+        self.assertEqual(installer.share_token(), "test-only")
 
     def test_scratch_link_and_repeat(self):
         installer.install("izar", None, self.base, ["raw", "processed"])

@@ -180,13 +180,15 @@ def main():
     model_root = args.models.resolve()
     require(out != model_root and model_root not in out.parents, "Choose an output outside final results")
     reference = args.reference or args.models
+    if args.reference is None and model_root == (ROOT / "data/trained_models").resolve():
+        reference = ROOT / "data/experiment_artifacts/final"
     if args.verify:
         missing = [reference / t / name for t in targets
                    for name in ("test_ids.csv", "test_predictions.csv")
                    if not (reference / t / name).is_file()]
         if missing:
-            parser.error(f"Missing reference file {missing[0]}. Pass --reference results/final "
-                         "after installing the original report archive. For regenerated scores, "
+            parser.error(f"Missing reference file {missing[0]}. Install --artifacts or pass "
+                         "--reference PATH to the original predictions. For regenerated scores, "
                          "run scripts/prepare_report.py instead.")
     out.mkdir(parents=True, exist_ok=False)
     report = []

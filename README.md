@@ -85,7 +85,8 @@ sbatch --account="$ACCOUNT" jobs/reproduce_izar.sh
 | `--raw` | Photos, masks, annotations and measurements | `data/Morphology/` |
 | `--processed` | `features.csv`, splits, metadata and image arrays | `data/processed/unified_protocol/` |
 | `--models` | Fitted models and inference configuration | `data/trained_models/` |
-| `--all` | Raw data, processed inputs and fitted models | All three locations |
+| `--artifacts` | Historical trials, predictions and baselines (optional) | `data/experiment_artifacts/` |
+| `--all` | Raw data, processed inputs, models and available audit files | All available locations |
 
 Without a selection flag, the downloader installs raw and processed data. Use `--raw` alone to rebuild the processed directory locally. Preprocessing refuses to overwrite an existing directory. To estimate scales directly from the photographs, see [scale extraction](docs/reproduction.md#optional-scale-extraction-and-ablation).
 
@@ -238,7 +239,7 @@ Following an initial test evaluation, the benchmark was extended to cover missin
 
 ## Report figures
 
-Install all three archives with `--all` on a fresh checkout, or add missing archives individually. [Set up TabPFN](#tabpfn-authentication). The preparation script predicts the eligible test specimens with the fitted models and fits ten simple baselines on development data. It saves new metrics separately from the published scores. Compare the regenerated MAEs with the published values in `results/report_inputs/score_comparison.csv`. Individual predictions can vary across environments. The notebook also uses tracked development results and raw photographs.
+Install the raw, processed and model archives with `--all` on a fresh checkout, or add missing archives individually. [Set up TabPFN](#tabpfn-authentication). The preparation script predicts the eligible test specimens with the fitted models and fits ten simple baselines on development data. It saves new metrics separately from the published scores. Compare the regenerated MAEs with the published values in `results/report_inputs/score_comparison.csv`. Individual predictions can vary across environments. The notebook also uses tracked development results and raw photographs.
 
 On [Izar](#izar), submit the following job and wait for completion.
 
@@ -247,6 +248,12 @@ sbatch --account="$ACCOUNT" jobs/report.sh
 ```
 
 Locally, run `python scripts/prepare_report.py --device cpu` instead. Then run all cells in [07_report_figures.ipynb](notebooks/analysis/07_report_figures.ipynb). The [report guide](docs/reproduction.md#reproduce-the-report-figures) includes a terminal command and output paths. No separate report archive is required.
+
+### Historical results
+
+For the original predictions and the 324 tuning trials, use `python scripts/download_data.py --artifacts`. On Izar add `--mode izar`. The installer looks for `ant_experiment_artifacts.zip` in the latest version of the same Zenodo dataset. If it is unavailable, `--all` reports the omission and installs the other three archives. Authorized evaluators can also obtain the ZIP privately from the team and run `python scripts/download_data.py --artifacts --archives "/path/to/zip-folder"`.
+
+See the [historical audit](docs/reproduction.md#audit-the-published-selection-no-retraining) and [prediction comparison](docs/reproduction.md#optional-comparison-with-original-predictions) for the commands and environment requirements.
 
 ## Notebooks
 
