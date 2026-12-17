@@ -21,7 +21,7 @@ conda create -n ant-morphology python=3.10 pip -y
 conda activate ant-morphology
 ```
 
-**2. Get the data.** The [UNIL dataset on Zenodo](https://doi.org/10.5281/zenodo.25296576) is restricted to authorized EPFL project evaluators. Request access on Zenodo or use the private link you received. Allow about 10 GB for installation, plus space for your results.
+**2. Get the data.** The [UNIL dataset on Zenodo](https://doi.org/10.5281/zenodo.25185863) is restricted to authorized EPFL project evaluators. Request access on Zenodo or use the private link you received. Allow about 10 GB for installation, plus space for your results.
 
 Copy [.env.example](.env.example) to `.env` in the project root. On a shared Linux machine, run `chmod 600 .env` before adding the complete private link. Keep it secret.
 
@@ -29,7 +29,7 @@ Copy [.env.example](.env.example) to `.env` in the project root. On a shared Lin
 ZENODO_SHARE_LINK="PASTE_THE_COMPLETE_PRIVATE_URL_HERE"
 ```
 
-The script needs the full private link containing `?token=`. If you have account-based access, download the ZIPs manually, skip `.env` and add `--archives "/path/to/zip-folder"` to the download command.
+The installer uses the exact version in your link. For `--all`, use a link to a version containing all four ZIPs. The script needs the full private link containing `?token=`. If you have account-based access, download the ZIPs manually, skip `.env` and add `--archives "/path/to/zip-folder"` to the download command.
 
 **3. Set up TabPFN (optional).** Both quick starts work without a TabPFN account. If you plan to use TabPFN for training, tuning or inference, sign in to [Prior Labs](https://ux.priorlabs.ai), accept the model license and get your [API key](https://ux.priorlabs.ai/account). Follow the [Bash or PowerShell instructions](#tabpfn-authentication) before your first run.
 
@@ -251,7 +251,7 @@ Locally, run `python scripts/prepare_report.py --device cpu` instead. Then run a
 
 ### Historical results
 
-For the original predictions and the 324 tuning trials, use `python scripts/download_data.py --artifacts`. On Izar add `--mode izar`. The installer looks for `ant_experiment_artifacts.zip` in Zenodo record 25296576. If the ZIP is missing from a local archive directory, `--all` reports the omission and installs the other three archives. Authorized evaluators can also obtain the ZIP privately from the team and run `python scripts/download_data.py --artifacts --archives "/path/to/zip-folder"`.
+For the original predictions and the 324 tuning trials, use `python scripts/download_data.py --artifacts`. On Izar add `--mode izar`. The installer looks for `ant_experiment_artifacts.zip` in the version specified by your private link. If the ZIP is missing from a local archive directory, `--all` reports the omission and installs the other three archives. Authorized evaluators can also obtain the ZIP privately from the team and run `python scripts/download_data.py --artifacts --archives "/path/to/zip-folder"`.
 
 See the [historical audit](docs/reproduction.md#audit-the-published-selection-no-retraining) and [prediction comparison](docs/reproduction.md#optional-comparison-with-original-predictions) for the commands and environment requirements.
 
@@ -288,7 +288,7 @@ See the [detailed guide](docs/reproduction.md) for more training options, cluste
 
 ## References and acknowledgements
 
-**EPFL team** — Loïc Misenta, Maryam Harakat and Nour Atwi. We thank Sébastien Ollier, Tongyi Liu and Cleo Bertelsmeier for the [UNIL morphology dataset](https://doi.org/10.5281/zenodo.25296576). Specimen photographs originate from [AntWeb](https://www.antweb.org/).
+**EPFL team** — Loïc Misenta, Maryam Harakat and Nour Atwi. We thank Sébastien Ollier, Tongyi Liu and Cleo Bertelsmeier for the [UNIL morphology dataset](https://doi.org/10.5281/zenodo.25185863). Specimen photographs originate from [AntWeb](https://www.antweb.org/).
 
 - Hollmann et al. (2025), [TabPFN](https://doi.org/10.1038/s41586-024-08328-6) and the [Prior Labs implementation](https://github.com/PriorLabs/TabPFN).
 - He et al. (2016), [Deep Residual Learning for Image Recognition](https://arxiv.org/abs/1512.03385).

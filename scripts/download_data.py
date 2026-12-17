@@ -4,6 +4,7 @@ import argparse
 import getpass
 import hashlib
 import os
+import re
 import shutil
 import tempfile
 import zipfile
@@ -11,9 +12,6 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-RECORD = "25296576"
-LINK_RECORDS = {RECORD, "25230509", "25185864"}
-BASE = f"https://zenodo.org/records/{RECORD}"
 SHA256 = {
     "artifacts": "ff025aba29a724187010d285db081818f24b1823cec2aee9f22ee6c3c9a2ac29",
     "models": "b9ae0cc339e9cf080d6572f394a667ad40a3160aa4df198621a96bd4a17ae299",
@@ -29,7 +27,7 @@ TARGETS = {
 ARTIFACTS = "ant_experiment_artifacts.zip"
 
 
-def share_token():
+def share_credentials():
     from dotenv import dotenv_values
 
     key = "ZENODO_SHARE_LINK"
@@ -38,27 +36,19 @@ def share_token():
     ).get(key)
     if not link:
         raise ValueError("Set ZENODO_SHARE_LINK in .env or use --archives DIR.")
-    url = urlsplit(link.strip())
-    tokens = parse_qs(url.query).get("token", [])
-    if (
-        url.scheme != "https"
-        or url.netloc != "zenodo.org"
-        or not url.path.startswith(("/record/", "/records/"))
-        or not url.path.rstrip("/").split("/")[-1].isdecimal()
-        or url.path.rstrip("/").count("/") != 2
-        or len(tokens) != 1
-        or not tokens[0].strip()
-    ):
-        raise ValueError(
-            f"Expected a private zenodo.org link for record {RECORD} with ?token=..."
-        )
-    number = url.path.rstrip("/").split("/")[-1]
-    if number not in LINK_RECORDS:
-        raise ValueError("Expected a private link for the ant morphology dataset.")
-    return tokens[0]
+    try:
+        url = urlsplit(link.strip())
+    except ValueError:
+        raise ValueError("Invalid Zenodo share link.") from None
+    match = re.fullmatch(r"/records?/([1-9][0-9]*)/?", url.path)
+    tokens = parse_qs(url.query, keep_blank_values=True).get("token", [])
+    if (url.scheme != "https" or url.netloc != "zenodo.org" or not match
+            or len(tokens) != 1 or not tokens[0].strip()):
+        raise ValueError("Expected https://zenodo.org/records/<number>?token=...")
+    return match[1], tokens[0]
 
 
-def download(dest, token, record=RECORD):
+def download(dest, record, token):
     import requests
 
     base = f"https://zenodo.org/records/{record}"
@@ -94,7 +84,7 @@ def download(dest, token, record=RECORD):
             "Zenodo transfer failed. Check connectivity or use --archives DIR."
         ) from None
     raise ValueError(
-        "Zenodo denied the download. Check the link or use --archives DIR."
+        f"Check access and that the linked version contains {dest.name}, or use --archives DIR."
     )
 
 
@@ -162,7 +152,8 @@ def install(mode, storage, archives, kinds):
                 f"Refusing to replace {target}. Choose a fresh checkout or install only missing inputs."
             )
         pending.append(kind)
-    token = share_token() if pending and archives is None else None
+    if pending and archives is None:
+        record, token = share_credentials()
     storage.mkdir(mode=0o700, parents=True, exist_ok=True)
     for kind in pending:
         name = {"models": "ant_trained_models.zip", "artifacts": ARTIFACTS}.get(
@@ -180,7 +171,7 @@ def install(mode, storage, archives, kinds):
             if archives is None:
                 path = stage / name
                 print(f"Downloading {name}...", flush=True)
-                download(path, token, RECORD)
+                download(path, record, token)
             else:
                 path = archives.expanduser() / name
             print(f"Checking and extracting {name}...", flush=True)

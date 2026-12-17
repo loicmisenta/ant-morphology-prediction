@@ -40,7 +40,7 @@ Edit `.env` in the checkout where you run the downloader. Paste the entire priva
 ZENODO_SHARE_LINK="PASTE_THE_COMPLETE_PRIVATE_URL_HERE"
 ```
 
-The downloader reads this file directly. Keep the link out of Git, job scripts, logs and notebooks. Anyone holding a non-expiring link can access the files until it is revoked. The public DOI and personal API keys cannot replace the private link.
+The downloader reads the record number and token directly from this link. It does not look up the latest version. If a required ZIP is missing, request a link to a version containing that file. Each archive must match its SHA-256 checksum in the script, even when the record number changes. Keep the link out of Git, job scripts, logs and notebooks. Anyone holding a non-expiring link can access the files until it is revoked. The public DOI and personal API keys cannot replace the private link.
 
 ### Short local run
 
@@ -394,7 +394,7 @@ python scripts/download_data.py --mode izar --artifacts
 python scripts/evaluate.py --audit --artifacts data/experiment_artifacts
 ```
 
-For offline installation of `ant_experiment_artifacts.zip`, use the ZIP from Zenodo record 25296576. Replace the second command with `python scripts/download_data.py --mode izar --artifacts --archives "/path/to/zip-folder"`. For local installation use `--mode local`. The archive includes the four benchmark references under `cluster/` and 31 tuning campaigns under `tuning_combined/`. The audit writes `results/audit_check/tuning_audit.csv` and `audit.json`. The published comparison remains unchanged.
+For offline installation of `ant_experiment_artifacts.zip`, use the ZIP from the same dataset version as your other archives. Replace the second command with `python scripts/download_data.py --mode izar --artifacts --archives "/path/to/zip-folder"`. For local installation use `--mode local`. The archive includes the four benchmark references under `cluster/` and 31 tuning campaigns under `tuning_combined/`. The audit writes `results/audit_check/tuning_audit.csv` and `audit.json`. The published comparison remains unchanged.
 
 The audit checks the data hashes, source revisions, package versions, hyperparameters, cohorts, five-fold assignments, metrics and out-of-fold predictions. It does not train or evaluate on the test set.
 

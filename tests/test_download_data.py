@@ -38,11 +38,11 @@ class InstallerTests(unittest.TestCase):
             mock.start()
             self.addCleanup(mock.stop)
 
-    def test_previous_version_link_and_models(self):
+    def test_offline_models_and_artifacts(self):
         (self.repo / ".env").write_text(
-            "ZENODO_SHARE_LINK=https://zenodo.org/records/25185864?token=test-only"
+            "ZENODO_SHARE_LINK=https://zenodo.org/records/12345?token=test-only"
         )
-        self.assertEqual(installer.share_token(), "test-only")
+        self.assertEqual(installer.share_credentials(), ("12345", "test-only"))
         models = self.base / "ant_trained_models.zip"
         with zipfile.ZipFile(models, "w") as z:
             z.writestr("final.yaml", "targets: []")
@@ -62,25 +62,22 @@ class InstallerTests(unittest.TestCase):
             installer.install("local", None, self.base, ["artifacts"])
 
     @patch.object(installer, "download")
-    def test_original_link_downloads_new_artifact_record(self, download):
-        os.environ["ZENODO_SHARE_LINK"] = "https://zenodo.org/records/25185864?token=test-only"
+    def test_artifacts_use_link_record(self, download):
+        os.environ["ZENODO_SHARE_LINK"] = "https://zenodo.org/records/12345?token=test-only"
         archive = self.base / installer.ARTIFACTS
         with zipfile.ZipFile(archive, "w") as z:
             z.writestr("cluster/example", "reference")
         installer.SHA256["artifacts"] = hashlib.sha256(archive.read_bytes()).hexdigest()
-        download.side_effect = lambda dest, token, record: dest.write_bytes(archive.read_bytes())
+        download.side_effect = lambda dest, record, token: dest.write_bytes(archive.read_bytes())
         installer.install("izar", None, None, ["artifacts"])
-        self.assertEqual(download.call_args.args[1:], ("test-only", "25296576"))
+        self.assertEqual(download.call_args.args[1:], ("12345", "test-only"))
         self.assertTrue((self.repo / "data/experiment_artifacts/cluster/example").is_file())
 
     @patch("requests.get")
-    def test_known_links_need_no_metadata_request(self, get):
-        for record in ("25185864", "25230509", "25296576"):
-            os.environ["ZENODO_SHARE_LINK"] = f"https://zenodo.org/records/{record}?token=test-only"
-            self.assertEqual(installer.share_token(), "test-only")
-        os.environ["ZENODO_SHARE_LINK"] = "https://zenodo.org/records/123?token=test-only"
-        with self.assertRaises(ValueError):
-            installer.share_token()
+    def test_arbitrary_record_needs_no_metadata_request(self, get):
+        for path in ("records/987654321", "record/987654321/"):
+            os.environ["ZENODO_SHARE_LINK"] = f"https://zenodo.org/{path}?x=1&token=a%2Bb"
+            self.assertEqual(installer.share_credentials(), ("987654321", "a+b"))
         get.assert_not_called()
 
     def test_scratch_link_and_repeat(self):
@@ -116,7 +113,7 @@ class InstallerTests(unittest.TestCase):
     @patch("requests.Session")
     def test_private_download(self, session):
         (self.repo / ".env").write_text(
-            f'ZENODO_SHARE_LINK="{installer.BASE}?token=test-only"'
+            'ZENODO_SHARE_LINK="https://zenodo.org/records/456?token=test-only"'
         )
         page, archive = MagicMock(), MagicMock()
         archive.status_code = 200
@@ -127,6 +124,10 @@ class InstallerTests(unittest.TestCase):
             response.__enter__.return_value = response
         get.side_effect = [page, archive]
         installer.install("local", None, None, ["processed"])
+        self.assertEqual([call.args[0] for call in get.call_args_list], [
+            "https://zenodo.org/records/456",
+            "https://zenodo.org/records/456/files/Morphology_processed.zip?download=1",
+        ])
         self.assertEqual(get.call_args_list[0].kwargs["params"], {"token": "test-only"})
         self.assertTrue(
             (self.repo / "data/processed/unified_protocol/features.csv").is_file()
@@ -138,14 +139,18 @@ class InstallerTests(unittest.TestCase):
             requests.ConnectionError("private-value")
         )
         with self.assertRaises(ValueError) as error:
-            installer.download(self.raw, "private-value")
+            installer.download(self.raw, "123", "private-value")
         self.assertNotIn("private-value", str(error.exception))
 
     def test_reject_public_or_unrelated_link(self):
         for url in [
-            installer.BASE,
-            "https://example.org/records/25185864?token=example",
+            "https://zenodo.org/records/123",
+            "https://zenodo.org/records/xyz?token=example",
+            "https://zenodo.org/records/123/files?token=example",
+            "https://zenodo.org/records/123?token=example&token=",
+            "http://zenodo.org/records/123?token=example",
+            "https://example.org/records/12345?token=example",
         ]:
             os.environ["ZENODO_SHARE_LINK"] = url
             with self.assertRaises(ValueError):
-                installer.share_token()
+                installer.share_credentials()
