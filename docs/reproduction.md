@@ -8,7 +8,9 @@ Start with the [README](../README.md#quick-start) for dataset access, installati
 |---|---|
 | Local CPU (Linux/Windows) or Jed | `python -m pip install -r requirements-local.txt` |
 | Izar (V100, CUDA 12.6 build) | `python -m pip install -r requirements-izar.txt` |
-| macOS or another GPU | Select a compatible [PyTorch build](https://pytorch.org/get-started/previous-versions/) and install `requirements.txt` |
+| Local NVIDIA GPU | [Install a CUDA build of PyTorch](../README.md#local-gpu), then install `requirements.txt` |
+| Existing environment | [Check installed packages](../README.md#existing-environment) with `python scripts/check_environment.py` |
+| macOS (CPU) | Select a compatible [PyTorch build](https://pytorch.org/get-started/previous-versions/) and install `requirements.txt` |
 
 ```bash
 python -m pip check

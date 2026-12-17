@@ -8,17 +8,15 @@ We compare classical regression, tree ensembles, convolutional networks and a ta
 
 ## Quick start
 
-Choose [Local CPU](#local-cpu) or [Izar](#izar) after setting up the environment and dataset access.
+Choose [Local CPU](#local-cpu), [Local GPU](#local-gpu), [Existing environment](#existing-environment) or [Izar](#izar).
 
 ### Before you start
 
-**1. Set up Python 3.10 with Conda.** If you downloaded the repository as a ZIP, open a terminal in the extracted folder and start at `conda create`.
+**1. Open the repository.** If you downloaded a ZIP, open a terminal in the extracted folder and skip these two commands.
 
 ```bash
 git clone --branch benchmark-extension https://github.com/loicmisenta/ant-morphology-prediction.git
 cd ant-morphology-prediction
-conda create -n ant-morphology python=3.10 pip -y
-conda activate ant-morphology
 ```
 
 **2. Get the data.** The [UNIL dataset on Zenodo](https://doi.org/10.5281/zenodo.25185863) is restricted to authorized EPFL project evaluators. Request access on Zenodo or use the private link you received. Allow about 10 GB for installation, plus space for your results.
@@ -31,27 +29,80 @@ ZENODO_SHARE_LINK="PASTE_THE_COMPLETE_PRIVATE_URL_HERE"
 
 The installer uses the exact version in your link. For `--all`, use a link to a version containing all four ZIPs. The script needs the full private link containing `?token=`. If you have account-based access, download the ZIPs manually, skip `.env` and add `--archives "/path/to/zip-folder"` to the download command.
 
-**3. Set up TabPFN (optional).** Both quick starts work without a TabPFN account. If you plan to use TabPFN for training, tuning or inference, sign in to [Prior Labs](https://ux.priorlabs.ai), accept the model license and get your [API key](https://ux.priorlabs.ai/account). Follow the [Bash or PowerShell instructions](#tabpfn-authentication) before your first run.
+**3. Set up TabPFN (optional).** The quick start training examples work without a TabPFN account. If you plan to use TabPFN for training, tuning or inference, sign in to [Prior Labs](https://ux.priorlabs.ai), accept the model license and get your [API key](https://ux.priorlabs.ai/account). Follow the [Bash or PowerShell instructions](#tabpfn-authentication) before your first run.
 
-### Local CPU
+### Environment setup
 
-Prepare the data once, then choose one or more models to predict Weber’s length (WL).
+Already have Python 3.10 and PyTorch? Skip to [Existing environment](#existing-environment). Otherwise, use your current Conda installation to create an environment once on the machine where you will run the project.
+
+```bash
+conda create -n ant-morphology python=3.10 pip -y
+conda activate ant-morphology
+```
+
+Choose **one** installation below. On [Izar](#izar), go directly to its setup and job commands.
+
+#### Local CPU
 
 ```bash
 python -m pip install -r requirements-local.txt
+```
+
+Continue to [Local workflow](#local-workflow).
+
+#### Local GPU
+
+On Windows or Linux, run `nvidia-smi` to check your NVIDIA driver. Choose a compatible CUDA build from the [PyTorch 2.7.0 installation table](https://pytorch.org/get-started/previous-versions/#v270). The example uses CUDA 12.8. For CUDA 12.6 or 11.8, replace `cu128` with `cu126` or `cu118`.
+
+```bash
+python -m pip install torch==2.7.0 torchvision==0.22.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements.txt
+python scripts/check_environment.py
+```
+
+Check that the diagnostic prints your GPU name. Avoid `requirements-local.txt` here because it selects CPU builds. Continue to [Local workflow](#local-workflow).
+
+#### Existing environment
+
+Replace `my-env` with your environment name. The diagnostic checks installed versions, PyTorch, torchvision and CUDA without installing anything.
+
+```bash
+conda activate my-env
+python scripts/check_environment.py
+```
+
+To add missing packages and their dependencies, run the following only if needed.
+
+```bash
+python scripts/check_environment.py --install-missing
+```
+
+This option requires Python 3.10 and pip 22.2 or newer. It preserves installed versions and leaves the choice of PyTorch and torchvision builds to you. If either is absent, install a matching pair first. Version mismatches remain visible. For conflicts or exact reproduction, use a fresh environment.
+
+### Local workflow
+
+**Prepare data once.** To start from photographs, run both commands.
+
+```bash
 python scripts/download_data.py --mode local --raw
 python scripts/preprocess.py --workers 4
 ```
 
 **To skip preprocessing**, replace the download and preprocessing commands with `python scripts/download_data.py --mode local --processed`. For an external drive, add `--storage "D:/AntData"` or `--storage "/mnt/disk/AntData"` to the download command.
 
-**Example training run — Ridge and Random Forest.** Run this command as written to compare these two models, or replace the names after `--only` with your own selection. See [Training](#training) to choose the target, model and features.
+**CPU training example — Ridge and Random Forest.** Run this command as written to compare these two models, or replace the names after `--only` with your own selection. See [Training](#training) to choose the target, model and features.
 
 ```bash
 python scripts/train.py --config configs/WL.yaml --only Ridge__LF__raw RandomForest__LF__raw --device cpu --wandb-mode disabled
 ```
 
-Open `results/cluster/WL/full/<run>/comparison.csv` to compare mean absolute error (MAE) across five folds.
+**GPU training example.** Train ResNet18 for eye length with head photographs and geometry.
+
+```bash
+python scripts/train.py --config configs/EL.yaml --only ResNet18__LF__raw --device cuda --wandb-mode disabled
+```
+
+Open `results/cluster/<target>/full/<run>/comparison.csv` to compare mean absolute error (MAE) across five folds. To use saved models directly, skip training and go to [Inference](#inference).
 
 ### Izar
 
@@ -202,12 +253,18 @@ You need [processed inputs](#preprocessing) and fitted models. Download `ant_tra
 python scripts/download_data.py --mode local --models
 ```
 
-> **Memory warning.** Predicting all 3,506 specimens at once saturated an 8 GB laptop GPU in our tests. Prefer Izar for full runs. Locally, use CPU or supply a smaller input CSV.
+> **Memory warning.** Predicting all 3,506 specimens at once saturated an 8 GB laptop GPU in our tests. For full runs, use a GPU with sufficient memory locally or on Izar. On smaller machines use CPU or supply a smaller input CSV.
 
 **Predict Weber’s length locally**
 
 ```bash
 python scripts/predict.py --input data/processed/unified_protocol/features.csv --data data/processed/unified_protocol --models data/trained_models --config data/trained_models/final.yaml --target WL --device cpu
+```
+
+**Predict all four measurements on a local NVIDIA GPU** after [TabPFN authentication](#tabpfn-authentication). Use `--target EL` to run only ResNet18 without TabPFN.
+
+```bash
+python scripts/predict.py --input data/processed/unified_protocol/features.csv --target all --device cuda
 ```
 
 **Predict all four measurements on Izar**
@@ -247,7 +304,7 @@ On [Izar](#izar), submit the following job and wait for completion.
 sbatch --account="$ACCOUNT" jobs/report.sh
 ```
 
-Locally, run `python scripts/prepare_report.py --device cpu` instead. Then run all cells in [07_report_figures.ipynb](notebooks/analysis/07_report_figures.ipynb). The [report guide](docs/reproduction.md#reproduce-the-report-figures) includes a terminal command and output paths. No separate report archive is required.
+Locally, run `python scripts/prepare_report.py --device cpu` or use `--device cuda` on an NVIDIA GPU. Then run all cells in [07_report_figures.ipynb](notebooks/analysis/07_report_figures.ipynb). The [report guide](docs/reproduction.md#reproduce-the-report-figures) includes a terminal command and output paths. No separate report archive is required.
 
 ### Historical results
 
