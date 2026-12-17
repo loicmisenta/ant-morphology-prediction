@@ -7,13 +7,12 @@ import os
 import shutil
 import tempfile
 import zipfile
-from functools import lru_cache
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
-RECORD = "25230509"
-LINK_RECORDS = {RECORD, "25185864"}
+RECORD = "25296576"
+LINK_RECORDS = {RECORD, "25230509", "25185864"}
 BASE = f"https://zenodo.org/records/{RECORD}"
 SHA256 = {
     "artifacts": "ff025aba29a724187010d285db081818f24b1823cec2aee9f22ee6c3c9a2ac29",
@@ -28,25 +27,6 @@ TARGETS = {
     "artifacts": Path("experiment_artifacts"),
 }
 ARTIFACTS = "ant_experiment_artifacts.zip"
-
-
-@lru_cache(maxsize=1)
-def latest_record():
-    """Resolve the public version metadata without sending the private token."""
-    import requests
-
-    try:
-        response = requests.get(
-            f"https://zenodo.org/api/records/{RECORD}/versions/latest", timeout=(15, 30)
-        )
-        response.raise_for_status()
-        metadata = response.json()
-        number = str(metadata["id"])
-        if str(metadata["conceptrecid"]) != "25185863" or not number.isdecimal():
-            raise ValueError
-        return number
-    except (requests.RequestException, ValueError, KeyError, TypeError):
-        raise ValueError("Cannot resolve the Zenodo version. Retry or use --archives DIR.") from None
 
 
 def share_token():
@@ -73,7 +53,7 @@ def share_token():
             f"Expected a private zenodo.org link for record {RECORD} with ?token=..."
         )
     number = url.path.rstrip("/").split("/")[-1]
-    if number not in LINK_RECORDS and number != latest_record():
+    if number not in LINK_RECORDS:
         raise ValueError("Expected a private link for the ant morphology dataset.")
     return tokens[0]
 
@@ -85,7 +65,7 @@ def download(dest, token, record=RECORD):
     # Keep share cookies in memory and never surface URLs in exception messages.
     try:
         with requests.Session() as session:
-            with session.get(base, params={"token": token}, timeout=(15, 60)) as page:
+            with session.get(base, params={"token": token}, timeout=(20, 120)) as page:
                 if not page.ok:
                     raise ValueError(
                         f"Zenodo access failed (HTTP {page.status_code}). Check the private link."
@@ -188,25 +168,19 @@ def install(mode, storage, archives, kinds):
         name = {"models": "ant_trained_models.zip", "artifacts": ARTIFACTS}.get(
             kind, f"Morphology_{kind}.zip"
         )
-        record = RECORD
-        if kind == "artifacts":
-            if archives is None:
-                record = latest_record()
-            if (archives is None and record in LINK_RECORDS) or (
-                archives is not None and not (archives.expanduser() / name).is_file()
-            ):
-                message = f"{name} unavailable. Get the private ZIP and use --artifacts --archives DIR."
-                if len(kinds) == 1:
-                    raise ValueError(message)
-                print(f"Skipping optional historical audit files. {message}")
-                continue
+        if kind == "artifacts" and archives is not None and not (archives.expanduser() / name).is_file():
+            message = f"{name} unavailable. Get the private ZIP and use --artifacts --archives DIR."
+            if len(kinds) == 1:
+                raise ValueError(message)
+            print(f"Skipping optional historical audit files. {message}")
+            continue
         target = storage / TARGETS[kind]
         with tempfile.TemporaryDirectory(dir=storage, prefix=".install-") as tmp:
             stage = Path(tmp)
             if archives is None:
                 path = stage / name
                 print(f"Downloading {name}...", flush=True)
-                download(path, token, record)
+                download(path, token, RECORD)
             else:
                 path = archives.expanduser() / name
             print(f"Checking and extracting {name}...", flush=True)
